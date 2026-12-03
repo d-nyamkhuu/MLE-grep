@@ -1,0 +1,29 @@
+# Local data directories (bare clones, raw GitHub caches, processed datasets, logs)
+/data/
+/checkpoints/
+/wandb/
+*.log
+
+# Local checkout skills & secrets
+.agents/
+colab-gpu/
+.env
+.env.*
+.DS_Store
+
+# Python / uv artifacts
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Pipeline outputs and local environments
+/results/
+/models/
+/outputs/
+/.venv-gpu/
+/.cache/

@@ -1,0 +1,130 @@
+# Tool schemas for veRL (rollout.multi_turn.tool_config_path). The agent loop does not use these tool objects:
+# MLEgrepEnv shows the model its tools and runs them. veRL reads the schemas only to measure prompt length when
+# it drops prompts longer than data.max_prompt_length, so they must be the ones the model sees.
+# tests/test_rl_integrations.py checks they match get_profile("pi").get_openai_tools(stage3=True).
+tools:
+- class_name: verl.tools.base_tool.BaseTool
+  config:
+    type: native
+  tool_schema:
+    type: function
+    function:
+      name: grep
+      description: Search file contents for a regex or literal string pattern.
+      parameters:
+        type: object
+        properties:
+          pattern:
+            type: string
+            description: Regex or literal search pattern
+          path:
+            type: string
+            description: 'Directory or file path to search (default: ''.'')'
+          glob:
+            type: string
+            description: Optional filename glob filter (e.g. '*.py')
+          ignoreCase:
+            type: boolean
+            description: Case-insensitive search
+          literal:
+            type: boolean
+            description: Treat pattern as a literal string rather than regex
+          limit:
+            type: integer
+            description: Maximum number of matching lines to return
+        required:
+        - pattern
+- class_name: verl.tools.base_tool.BaseTool
+  config:
+    type: native
+  tool_schema:
+    type: function
+    function:
+      name: find
+      description: Find files matching a glob pattern.
+      parameters:
+        type: object
+        properties:
+          pattern:
+            type: string
+            description: Glob pattern (e.g. '**/*.rs')
+          path:
+            type: string
+            description: 'Base directory to search from (default: ''.'')'
+          limit:
+            type: integer
+            description: Max results to return
+        required:
+        - pattern
+- class_name: verl.tools.base_tool.BaseTool
+  config:
+    type: native
+  tool_schema:
+    type: function
+    function:
+      name: ls
+      description: List entries in a directory.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: 'Directory path (default: ''.'')'
+          limit:
+            type: integer
+            description: Max entries to return
+- class_name: verl.tools.base_tool.BaseTool
+  config:
+    type: native
+  tool_schema:
+    type: function
+    function:
+      name: read
+      description: Read a slice of lines from a file.
+      parameters:
+        type: object
+        properties:
+          path:
+            type: string
+            description: Repo-relative file path
+          offset:
+            type: integer
+            description: '1-indexed start line (default: 1)'
+          limit:
+            type: integer
+            description: 'Max lines to read (default: 65)'
+        required:
+        - path
+- class_name: verl.tools.base_tool.BaseTool
+  config:
+    type: native
+  tool_schema:
+    type: function
+    function:
+      name: submit_spans
+      description: Submit the final read-verified production source spans, or `spans=[]` if the specifically requested feature,
+        flag, symbol, or behavior does not exist in this repository.
+      parameters:
+        type: object
+        properties:
+          spans:
+            type: array
+            description: Relevant production source code spans (1-indexed inclusive lines).
+            items:
+              type: object
+              properties:
+                file:
+                  type: string
+                  description: Repo-relative file path
+                start:
+                  type: integer
+                  description: 1-indexed start line
+                end:
+                  type: integer
+                  description: 1-indexed end line (inclusive)
+              required:
+              - file
+              - start
+              - end
+        required:
+        - spans

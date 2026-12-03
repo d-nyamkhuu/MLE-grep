@@ -1,0 +1,239 @@
+# MLE-grep Stage 3: IFM/K2-Horizon-3.7B + LoRA r=64, the run reported in RESULTS.md.
+# veRL 0.9.1 V1 sync trainer, DAPO dynamic sampling (`filter_groups`), the multi-turn MLE-grep agent loop and a
+# 3-phase difficulty curriculum. 90 steps of a 120-step cosine LR schedule.
+#
+# These are the settings the reported run used for steps 71-90. Its earlier steps differed (see RESULTS.md);
+# this file is the clean recipe, not a step-by-step replay.
+#
+# Run it with scripts/07_train.sh. Paths opened inside Ray workers are anchored at the launch directory with
+# ${hydra:runtime.cwd}. Tuned for 1x 96 GB GPU (RTX PRO 6000 Blackwell); on smaller GPUs lower
+# rollout.gpu_memory_utilization, max_num_seqs, mle_grep.max_concurrent_episodes_per_worker and
+# ppo_max_token_len_per_gpu, and switch rollout.engine_kwargs.sglang.attention_backend.
+#
+# To train another model, copy this file and change:
+#   - actor_rollout_ref.model.path, target_modules and custom_chat_template (drop it to use the model's own);
+#   - mle_grep.tool_call_parser / reasoning_parser / stop_tokens: SGLang parser names, as in
+#     `sglang serve --tool-call-parser ... --reasoning-parser ...`;
+#   - data.apply_chat_template_kwargs and the hardware settings above.
+# To use another curriculum, edit trainer.v1.sampler.sampler_kwargs.curriculum below.
+
+hydra:
+  searchpath:
+    - pkg://verl/trainer/config
+
+defaults:
+  - ppo_trainer
+  - _self_
+
+# MLE-grep environment, read by MLEgrepAgentLoop on every rollout worker.
+mle_grep:
+  reward_preset: stage3_dense  # stage3_dense | stage3_simple (see gh_grep_env/reward.py)
+  tool_call_parser: k2_horizon
+  reasoning_parser: k2_horizon
+  stop_tokens: ["<|ifm|im_end|>"]
+  repos_dir: ${hydra:runtime.cwd}/data/repos  # bare clones from step 1
+  checkout_dir: /dev/shm/mle_grep_pool  # per-commit checkouts; tmpfs keeps tool calls fast
+  max_checkouts: 128
+  max_turn_tokens: 3072  # generation cap per assistant turn
+  context_alert_tokens: 6000  # tell the agent to submit once this close to data.max_response_length
+  max_concurrent_episodes_per_worker: 15  # 4 workers x 15 episodes fit the ~430k-token BF16 KV cache at 0.83
+
+data:
+  train_files: ${hydra:runtime.cwd}/data/rl/train.parquet
+  val_files: ${hydra:runtime.cwd}/data/rl/val.parquet
+  train_batch_size: 16
+  gen_batch_size: 1
+  val_batch_size: 112
+  max_prompt_length: 2048
+  max_response_length: 18432
+  filter_overlong_prompts: true
+  truncation: error
+  return_raw_chat: true
+  shuffle: true
+  dataloader_num_workers: 0
+  apply_chat_template_kwargs:
+    reasoning_effort: medium
+    tool_call_format: xml
+
+algorithm:
+  adv_estimator: grpo
+  use_kl_in_reward: false
+  norm_adv_by_std_in_grpo: true
+  filter_groups:
+    enable: true
+    metric: reward
+    max_num_gen_batches: 0
+    max_inflight_gen_batches: 2
+  rollout_correction:
+    bypass_mode: true
+    loss_type: reinforce
+    rollout_is: token
+    rollout_is_threshold: 2.0
+    rollout_rs: seq_mean_k3
+    rollout_rs_threshold: 0.03
+
+actor_rollout_ref:
+  hybrid_engine: true
+  model:
+    path: IFM/K2-Horizon-3.7B
+    custom_chat_template: ${read_file:configs/train/k2_horizon_chat_template.jinja}
+    trust_remote_code: true
+    lora_rank: 64
+    lora_alpha: 128
+    lora:
+      merge: true
+    target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+    use_remove_padding: false
+    enable_gradient_checkpointing: true
+    use_fused_kernels: true
+    fused_kernel_options:
+      impl_backend: torch
+    override_config:
+      attn_implementation: sdpa
+  actor:
+    optim:
+      optimizer: AdamW
+      optimizer_impl: torch.optim
+      lr: 2.5e-5
+      lr_warmup_steps: 4
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      weight_decay: 0.01
+      clip_grad: 1.0
+    ppo_mini_batch_size: 16
+    ppo_micro_batch_size_per_gpu: 1
+    ppo_max_token_len_per_gpu: 20480
+    use_dynamic_bsz: true
+    calculate_entropy: false
+    checkpoint:
+      load_contents: ["model", "optimizer", "extra"]
+    use_kl_loss: true
+    kl_loss_coef: 0.01
+    kl_loss_type: low_var_kl
+    clip_ratio_low: 0.2
+    clip_ratio_high: 0.28
+    loss_agg_mode: seq-mean-token-mean
+    entropy_coeff: 0.0
+    entropy_checkpointing: false
+    fsdp_config:
+      model_dtype: bfloat16
+      param_offload: false
+      optimizer_offload: false
+      mixed_precision:
+        param_dtype: bf16
+        reduce_dtype: bf16
+        buffer_dtype: bf16
+  rollout:
+    name: sglang
+    mode: async
+    n: 8
+    temperature: 0.7
+    top_p: 0.90
+    top_k: 40
+    val_kwargs:
+      temperature: 0.6
+      top_p: 0.95
+      do_sample: true
+      n: 4
+    calculate_log_probs: true
+    tensor_model_parallel_size: 1
+    gpu_memory_utilization: 0.83
+    multi_stage_wake_up: true
+    enforce_eager: false
+    log_prob_micro_batch_size_per_gpu: 1
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 65536
+    max_model_len: 20480
+    max_num_seqs: 96
+    max_num_batched_tokens: 65536
+    checkpoint_engine:
+      update_weights_bucket_megabytes: 1024
+    engine_kwargs:
+      sglang:
+        attention_backend: fa4
+        kv_cache_dtype: auto
+        cuda_graph_max_bs_decode: 96
+        chunked_prefill_size: 16384
+        max_prefill_tokens: 32768
+        schedule_conservativeness: 0.3
+    agent:
+      num_workers: 4
+      default_agent_loop: mle_grep_agent
+      agent_loop_config_path: ${hydra:runtime.cwd}/configs/train/agent_loop.yaml
+    multi_turn:
+      enable: true
+      max_assistant_turns: 15
+      max_user_turns: 15
+      max_parallel_calls: 8
+      max_tool_response_length: 3600
+      tool_response_truncate_side: middle
+      tool_config_path: ${hydra:runtime.cwd}/configs/train/tools.yaml
+      format: sglang  # SGLang parsers named in mle_grep above
+  ref:
+    log_prob_micro_batch_size_per_gpu: 1
+    log_prob_use_dynamic_bsz: true
+    log_prob_max_token_len_per_gpu: 65536
+    fsdp_config:
+      model_dtype: bfloat16
+      param_offload: false
+
+custom_reward_function:
+  path: ${hydra:runtime.cwd}/src/gh_grep_env/integrations/verl_adapter.py
+  name: compute_score
+
+trainer:
+  project_name: mle-grep
+  experiment_name: k2-horizon-3p7b-lora64-stage3
+  logger: ["console"]
+  n_gpus_per_node: 1
+  nnodes: 1
+  use_v1: true
+  v1:
+    trainer_mode: sync
+    sampler:
+      sync_refill_failed_groups: true
+      sampler_kwargs:
+        poll_interval: 0.25
+        initial_keep_rate: 0.72
+        ema_alpha: 0.35
+        initial_overshoot_cap: 1.65
+        # Difficulty curriculum. `tiers` is read by the data steps: each answerable task gets a tier from a
+        # reference model's span score (scripts/05_difficulty_tiers.py), written as `curriculum_tier` by
+        # scripts/06_build_rl_dataset.py. `phases` is read by the trainer's sampler: tier weights per step range.
+        curriculum:
+          enable: true
+          seed: 2026
+          tiers:
+            score_field: luna_span_score  # reference model: gpt-6-luna
+            hard_below: 0.30
+            easy_at_or_above: 0.60
+          phases:
+            - name: phase1_easy
+              max_step: 25
+              weights: {easy: 0.90, unans: 0.10}
+            - name: phase2_easy_med
+              max_step: 60
+              weights: {easy: 0.45, medium: 0.45, unans: 0.10}
+            - name: phase3_full
+              max_step: null
+              weights: {easy: 0.225, medium: 0.405, hard: 0.270, unans: 0.10}
+  val_before_train: false
+  log_val_generations: 8
+  rollout_data_dir: ${trainer.default_local_dir}/rollout_generations
+  validation_data_dir: ${trainer.default_local_dir}/val_generations
+  default_local_dir: ${hydra:runtime.cwd}/checkpoints/${trainer.experiment_name}
+  resume_mode: auto
+  save_freq: 10
+  max_actor_ckpt_to_keep: 3
+  test_freq: 10
+  total_epochs: 10
+  total_training_steps: 90
+  lr_schedule_steps: 120  # cosine LR spans 120 steps; training stops at total_training_steps
+
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        # Read by the K2 kernels installed by scripts/tools/patch_verl.py.
+        MLE_GREP_K2_GRAD_CKPT_MODE: every9  # checkpoint every 9th decoder layer
+        MLE_GREP_K2_COMPILE: "1"

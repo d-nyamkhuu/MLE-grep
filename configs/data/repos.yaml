@@ -1,0 +1,200 @@
+# Configuration for gh-grep ML / Inference Engineering data collection pipeline
+
+paths:
+  repos_dir: data/repos
+  raw_dir: data/raw
+  processed_dir: data/processed
+
+# Policy when a configured repository appears in eval_holdout_repos:
+#   "warn"   -> log a warning and record in audit metadata (allows scikit-learn etc. if desired)
+#   "strict" -> refuse to include holdout repos in the dataset
+holdout_policy: warn
+
+# Standard evaluation benchmark repos (SWE-bench Verified) tracked to prevent accidental leakage
+eval_holdout_repos:
+  - astropy/astropy
+  - django/django
+  - matplotlib/matplotlib
+  - mwaskom/seaborn
+  - pallets/flask
+  - psf/requests
+  - pydata/xarray
+  - pylint-dev/pylint
+  - pytest-dev/pytest
+  - scikit-learn/scikit-learn
+  - sphinx-doc/sphinx
+  - sympy/sympy
+
+# Held-out test split: every task from these repos goes to `test`, none to train or validation.
+test_repos:
+  - sgl-project/sglang
+  - LMCache/LMCache
+  - ai-dynamo/nixl
+  - vllm-project/aibrix
+  - huggingface/tokenizers
+  - scikit-learn/scikit-learn
+
+# GitHub CLI collection defaults
+fetch:
+  max_prs_per_repo: 1000
+  page_size: 50
+  include_unlinked_prs: true
+  linked_pr_ratio: 0.5
+  min_rate_limit_remaining: 100
+
+# Ground-truth diff cleaning & query filtering thresholds
+filters:
+  min_target_files: 1
+  max_target_files: 6
+  min_changed_lines: 3
+  max_changed_lines: 250
+  max_new_file_line_ratio: 0.5
+  min_query_chars: 60
+  max_query_chars: 6000
+  scrub_path_ratio: 0.80
+  scrub_seed: 42
+
+# Curated large ML, Inference, Distributed Serving & GPU Kernel repositories (42 repos)
+repos:
+  # --- LLM Inference Engines & Runtimes ---
+  - name: vllm-project/vllm
+    primary_language: python
+    category: llm_inference
+  - name: sgl-project/sglang
+    primary_language: python
+    category: llm_inference
+  - name: NVIDIA/TensorRT-LLM
+    primary_language: python
+    category: llm_inference
+  - name: ggml-org/llama.cpp
+    primary_language: cpp
+    category: llm_inference
+  - name: ollama/ollama
+    primary_language: go
+    category: llm_inference
+  - name: ml-explore/mlx
+    primary_language: cpp
+    category: llm_inference
+  - name: huggingface/text-generation-inference
+    primary_language: rust
+    category: llm_inference
+
+  # --- Distributed LLM Serving, Routing & KV-Cache Systems ---
+  - name: ai-dynamo/dynamo
+    primary_language: rust
+    category: distributed_serving
+  - name: ai-dynamo/nixl
+    primary_language: cpp
+    category: distributed_serving
+  - name: LMCache/LMCache
+    primary_language: python
+    category: kv_cache
+  - name: kvcache-ai/Mooncake
+    primary_language: cpp
+    category: kv_cache
+  - name: llm-d/llm-d
+    primary_language: yaml
+    category: distributed_serving
+    extra_extensions: [".yaml", ".yml", ".sh"]
+  - name: llm-d/llm-d-router
+    primary_language: go
+    category: distributed_serving
+  - name: vllm-project/aibrix
+    primary_language: go
+    category: distributed_serving
+  - name: kubernetes-sigs/gateway-api-inference-extension
+    primary_language: go
+    category: distributed_serving
+
+  # --- GPU Kernels, Compilers & Quantization ---
+  - name: flashinfer-ai/flashinfer
+    primary_language: cpp
+    category: gpu_kernels
+  - name: openai/triton
+    primary_language: python
+    category: ml_compiler
+  - name: NVIDIA/TransformerEngine
+    primary_language: python
+    category: gpu_kernels
+  - name: NVIDIA/cutlass
+    primary_language: cpp
+    category: gpu_kernels
+  - name: pytorch/ao
+    primary_language: python
+    category: quantization
+  - name: vllm-project/llm-compressor
+    primary_language: python
+    category: quantization
+
+  # --- Deep Learning Frameworks & Distributed Training ---
+  - name: pytorch/pytorch
+    primary_language: python
+    category: dl_framework
+  - name: jax-ml/jax
+    primary_language: python
+    category: dl_framework
+  - name: NVIDIA/Megatron-LM
+    primary_language: python
+    category: distributed_training
+  - name: pytorch/torchtitan
+    primary_language: python
+    category: distributed_training
+  - name: deepspeedai/DeepSpeed
+    primary_language: python
+    category: distributed_training
+  - name: Lightning-AI/pytorch-lightning
+    primary_language: python
+    category: dl_framework
+  - name: ray-project/ray
+    primary_language: python
+    category: distributed_ml
+
+  # --- RL, Post-Training & Fine-Tuning ---
+  - name: verl-project/verl
+    primary_language: python
+    category: rl_post_training
+  - name: huggingface/trl
+    primary_language: python
+    category: rl_post_training
+  - name: huggingface/peft
+    primary_language: python
+    category: rl_post_training
+  - name: huggingface/accelerate
+    primary_language: python
+    category: rl_post_training
+
+  # --- Foundation Models, Data, Evals & Agents ---
+  - name: huggingface/transformers
+    primary_language: python
+    category: ml_models
+  - name: huggingface/diffusers
+    primary_language: python
+    category: generative_ai
+  - name: huggingface/datasets
+    primary_language: python
+    category: ml_data
+  - name: EleutherAI/lm-evaluation-harness
+    primary_language: python
+    category: ml_evals
+  - name: langchain-ai/langchain
+    primary_language: python
+    category: ai_agents
+
+  # --- Classical ML & Gradient Boosting ---
+  - name: scikit-learn/scikit-learn
+    primary_language: python
+    category: classical_ml
+  - name: dmlc/xgboost
+    primary_language: cpp
+    category: gradient_boosting
+  - name: microsoft/LightGBM
+    primary_language: cpp
+    category: gradient_boosting
+
+  # --- Rust ML Infrastructure ---
+  - name: huggingface/tokenizers
+    primary_language: rust
+    category: ml_infra
+  - name: huggingface/candle
+    primary_language: rust
+    category: dl_framework

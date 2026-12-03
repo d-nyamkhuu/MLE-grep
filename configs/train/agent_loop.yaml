@@ -1,0 +1,4 @@
+# Registers the MLE-grep agent loop with veRL (rollout.agent.default_agent_loop). veRL loads agent loops only from
+# a file like this one; their settings live in the `mle_grep:` section of the training config.
+- name: mle_grep_agent
+  _target_: gh_grep_env.integrations.verl_agent_loop.MLEgrepAgentLoop
