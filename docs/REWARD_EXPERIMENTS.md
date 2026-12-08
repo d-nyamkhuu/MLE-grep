@@ -42,16 +42,16 @@ All dates are 2026. Most of the work happened on Nov 28, in one long day with th
 
 | Date | Reward | Idea in one line | Verdict |
 |---|---|---|---|
-| Nov 26 | `span_score` + bonuses and penalties | F1 over files, spans and lines, plus a bonus for reading answer code and a per-turn penalty | Replaced. Gemma Step 90 was trained with it; it gave no credit for abstaining |
-| Nov 27 | Calibrated "router" reward, 26 settings | Add a stated confidence scored by a Brier term, penalties for wrong and unread files, and credit for abstaining | Replaced the same day: with its first settings, abstaining beat real partial answers |
-| Nov 27 | The same reward, softened | Smaller penalties, a weaker confidence term, a small cost for abstaining when there is an answer | Replaced: Gemma Stage 2b trained on it and became timid |
-| Nov 28 | v4 (F2) | F2 instead of F1, a verified-reading term, no penalties | Replaced: still ranked `gpt-6-luna` above `gpt-6.2-sol` in half the repositories |
-| Nov 28 | v5 (recall at 10 files) | Recall, capped at 10 files, instead of F-scores | Replaced by v6 |
-| Nov 28 | v6 (speed factor) | Add line precision and a bonus for finishing in 5 turns or fewer | Dropped: weights tuned on the test set, and the speed bonus was an artefact of unequal turn limits |
-| Nov 28 | Zero-weight formulas (Z1-Z14, S1-S14) | Plain averages of 2-4 terms, no tuned weights, checked on three separate data splits | Replaced: the adversarial audits found ways to game them |
-| Nov 28 | Confidence wager (`U1_v2`) | Quality score plus a small bet on the model's own confidence | Dropped about an hour later, to keep the training setup simple |
-| Nov 28 | `stage3_simple` | `(F2_file + F1_line + GT_read) / 3`, zero unless a read, submitted line hits the answer | Kept as the strict evaluation reward; too sparse to train a weak model on |
-| Nov 30 | `stage3_dense` | `stage3_simple` plus partial credit for reading answer code even when the submission misses | Kept. The K2 model was trained with it |
+| Nov&nbsp;26 | `span_score` + bonuses and penalties | F1 over files, spans and lines, plus a bonus for reading answer code and a per-turn penalty | Replaced. Gemma Step 90 was trained with it; it gave no credit for abstaining |
+| Nov&nbsp;27 | Calibrated "router" reward, 26 settings | Add a stated confidence scored by a Brier term, penalties for wrong and unread files, and credit for abstaining | Replaced the same day: with its first settings, abstaining beat real partial answers |
+| Nov&nbsp;27 | The same reward, softened | Smaller penalties, a weaker confidence term, a small cost for abstaining when there is an answer | Replaced: Gemma Stage 2b trained on it and became timid |
+| Nov&nbsp;28 | v4 (F2) | F2 instead of F1, a verified-reading term, no penalties | Replaced: still ranked `gpt-6-luna` above `gpt-6.2-sol` in half the repositories |
+| Nov&nbsp;28 | v5 (recall at 10 files) | Recall, capped at 10 files, instead of F-scores | Replaced by v6 |
+| Nov&nbsp;28 | v6 (speed factor) | Add line precision and a bonus for finishing in 5 turns or fewer | Dropped: weights tuned on the test set, and the speed bonus was an artefact of unequal turn limits |
+| Nov&nbsp;28 | Zero-weight formulas (Z1-Z14, S1-S14) | Plain averages of 2-4 terms, no tuned weights, checked on three separate data splits | Replaced: the adversarial audits found ways to game them |
+| Nov&nbsp;28 | Confidence wager (`U1_v2`) | Quality score plus a small bet on the model's own confidence | Dropped about an hour later, to keep the training setup simple |
+| Nov&nbsp;28 | `stage3_simple` | `(F2_file + F1_line + GT_read) / 3`, zero unless a read, submitted line hits the answer | Kept as the strict evaluation reward; too sparse to train a weak model on |
+| Nov&nbsp;30 | `stage3_dense` | `stage3_simple` plus partial credit for reading answer code even when the submission misses | Kept. The K2 model was trained with it |
 
 ## 1. The first reward paid for overlap, and its turn penalty could be gamed
 
@@ -119,7 +119,7 @@ a 0.35 Brier weight, 0.18 per wrong file) made abstaining beat the model's parti
 became Gemma Stage 2b used a softened version (commit `4f08df7`, Nov 27):
 
 | Setting | First version | Softened |
-|---|---:|---:|
+|---|---|---|
 | Credit for abstaining on an answerable question | +0.10 | −0.05 (more negative with less search) |
 | Brier weight | 0.35 | 0.15 |
 | Confidence target | overlap ratio | `span_score` |
@@ -174,11 +174,14 @@ abstentions and 1.53 files per answer. The real model had 13.0% and 1.63.
 
 The first check was worse. The 26-setting reward put the best searcher at the bottom:
 
-| Reward | `gpt-6.2-sol` | `gpt-6.1-terra` | `gpt-6-luna` | Gemma Step 90 | Gemma Stage 2b | untrained Gemma |
-|---|---:|---:|---:|---:|---:|---:|
-| 26 settings, first version | **−0.245** | −0.192 | 0.089 | −0.121 | −0.131 | −0.183 |
-| 26 settings, softened | 0.105 | 0.164 | 0.292 | 0.129 | 0.061 | 0.024 |
-| `stage3_simple` (final) | 0.499 | 0.478 | 0.430 | 0.241 | 0.180 | 0.153 |
+| Model | 26 settings, first version | 26 settings, softened | `stage3_simple` (final) |
+|---|---:|---:|---:|
+| `gpt-6.2-sol` | **−0.245** | 0.105 | 0.499 |
+| `gpt-6.1-terra` | −0.192 | 0.164 | 0.478 |
+| `gpt-6-luna` | 0.089 | 0.292 | 0.430 |
+| Gemma Step 90 | −0.121 | 0.129 | 0.241 |
+| Gemma Stage 2b | −0.131 | 0.061 | 0.180 |
+| untrained Gemma | −0.183 | 0.024 | 0.153 |
 
 All six models ran with the same tools on the same 2,530 questions; here `gpt-6-luna` is its 5-turn run. The
 variance shares and flip rate below come from the old log, whose pool used `gpt-6-luna`'s 15-turn run. With the
@@ -202,7 +205,8 @@ still loses (0.500 and 0.333).
 v4 dropped every penalty and moved the reading rule into the environment:
 
 ```
-R_answerable   = max( 0.40·F2_file + 0.30·F2_span + 0.30·[all files found and precision ≥ 0.20]·GT_read,
+R_answerable   = max( 0.40·F2_file + 0.30·F2_span
+                        + 0.30·[all files found and precision ≥ 0.20]·GT_read,
                       0.12·GT_read )
 R_unanswerable = 1 if abstained else 0
 ```
@@ -229,7 +233,8 @@ file, `gpt-6-luna` won because the other two named 5-6 files. (In §5-§7 the `g
 and scaled the score by how much of the answer the model had read:
 
 ```
-R = max( (0.40·R_file + 0.45·R_span + 0.15·F1_span) · min(1, 10 / n_files) · (0.75 + 0.25·GT_read),
+R = max( (0.40·R_file + 0.45·R_span + 0.15·F1_span)
+           · min(1, 10 / n_files) · (0.75 + 0.25·GT_read),
          0.12·GT_read )
 ```
 
@@ -243,8 +248,9 @@ reading more of the answer (`GT_read` 0.629 against 0.570), and fewer turns (`gp
 used about 4.9 turns, `gpt-6-luna` 7.0). **v6** put all three in:
 
 ```
-R = max( (0.30·R_file + 0.50·R_span + 0.20·P_line) · min(1, 10 / n_files) · (0.50 + 0.50·GT_read)
-         · max(0.75, 1 − 0.04·max(0, turns − 5)),
+R = max( (0.30·R_file + 0.50·R_span + 0.20·P_line)
+           · min(1, 10 / n_files) · (0.50 + 0.50·GT_read)
+           · max(0.75, 1 − 0.04·max(0, turns − 5)),
          0.12·GT_read )
 ```
 
@@ -367,7 +373,8 @@ without. Confidence can still be calibrated separately later.
 The reward I froze on the evening of Nov 28:
 
 ```
-answerable:    R = (F2_file + F1_line + GT_read) / 3,  and 0 unless a read, submitted line overlaps the answer
+answerable:    R = (F2_file + F1_line + GT_read) / 3
+                   and 0 unless a read, submitted line overlaps the answer
 unanswerable:  R = 1/3 for abstaining after a real search, else 0
 timeout:       R = −0.10 (the current code scores it 0)
 ```
@@ -398,17 +405,23 @@ all 8 answers scoring the same, so GRPO had nothing to compare (REPORT.md §11.1
 `stage3_dense` (Nov 30) keeps everything else and adds partial credit for reading the answer:
 
 ```
-GT_read = 0.5 · (share of answer spans read and submitted) + 0.5 · (share of answer spans read at all)
-R       = (F2_file + F1_line + GT_read) / 3,  which is just GT_read / 3 when no answer file is credited
+GT_read = 0.5 · (share of answer spans read and submitted)
+        + 0.5 · (share of answer spans read at all)
+R       = (F2_file + F1_line + GT_read) / 3
+          (just GT_read / 3 when no answer file is credited)
 ```
 
 Five variants were replayed on saved test runs first. The chosen blend raised the share of untrained-Gemma test
 episodes with any reward from 30.0% to 42.9% (mean 0.153 to 0.187) and kept all six models in order:
 
-| | `gpt-6.2-sol` | `gpt-6.1-terra` | `gpt-6-luna` | Gemma Step 90 | Gemma Stage 2b | untrained Gemma |
-|---|---:|---:|---:|---:|---:|---:|
-| `stage3_simple` | 0.499 | 0.478 | 0.430 | 0.241 | 0.180 | 0.153 |
-| `stage3_dense` | 0.507 | 0.487 | 0.453 | 0.267 | 0.225 | 0.187 |
+| Model | `stage3_simple` | `stage3_dense` |
+|---|---:|---:|
+| `gpt-6.2-sol` | 0.499 | 0.507 |
+| `gpt-6.1-terra` | 0.478 | 0.487 |
+| `gpt-6-luna` | 0.430 | 0.453 |
+| Gemma Step 90 | 0.241 | 0.267 |
+| Gemma Stage 2b | 0.180 | 0.225 |
+| untrained Gemma | 0.153 | 0.187 |
 
 ![Share of test episodes with any reward, strict reward against partial credit, for seven models.](figures/partial_credit.png)
 
@@ -437,6 +450,13 @@ The K2 model trained with `stage3_dense` scores 0.407 on the test set, up from 0
   `git show 15da4ba^:scripts/simulate_stage2b_reward.py`.
 - The original experiment log: `git show 71f8025^:docs/EXPERIMENT_DESIGN.md`, §8-§10.
 - The figures: [`scripts/tools/make_figures.py`](../scripts/tools/make_figures.py).
-- Published results: `uv run scripts/download.py --groups results`, then `scripts/report.py` rebuilds the tables
-  in [RESULTS.md](RESULTS.md) with both rewards. The Gemma and commercial-model transcripts used in this page are
+- Published results: these two commands download them and rebuild the tables in [RESULTS.md](RESULTS.md) with
+  both rewards.
+
+  ```bash
+  uv run scripts/download.py --groups results
+  uv run scripts/report.py --base results/k2_base --model results/k2_step90
+  ```
+
+  The Gemma and commercial-model transcripts used in this page are
   not part of the published results.

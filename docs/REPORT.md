@@ -41,7 +41,7 @@ On all 2,530 test questions, which come from 6 repositories held out of training
 | Reward (`stage3_dense`, 0 to 1) | 0.343 | 0.407 | +0.065 [+0.053, +0.076] |
 | File F1 | 0.411 | 0.480 | +0.069 [+0.056, +0.083] |
 | Line F1 | 0.186 | 0.238 | +0.052 [+0.043, +0.061] |
-| Ends with a submission or abstention | 82.1% | 96.1% | |
+| Ends with a submission or abstention | 82.1% | 96.1% | – |
 | General capability (1,164 prompts) | 88.3% | 88.7% | +0.3 pp [−1.1, +1.8], p = 0.73 |
 
 *Source: `scripts/report.py` on `results/k2_base` and `results/k2_step90`.*
@@ -285,7 +285,8 @@ Precision still counts everything submitted, so guessing unread ranges lowers th
 
 ```
 reward = ( F2_file + F1_line + GT_read ) / 3
-GT_read = 0.5 · (share of answer spans read and submitted) + 0.5 · (share of answer spans read at all)
+GT_read = 0.5 · (share of answer spans read and submitted)
+        + 0.5 · (share of answer spans read at all)
 ```
 
 ![One step-90 answer from the worked example in §9.2, split into the three parts of the reward: file score 0.556 (one of two answer files, no wrong ones), line score 0.218, read score 0.625 (read 7 of 8 answer spans, submitted 3). Their mean, 0.47, is the reward.](figures/reward_example.png)
@@ -310,7 +311,7 @@ last segment (steps 71-90).
 
 | Setting | Value |
 |---|---|
-| Base model | `IFM/K2-Horizon-3.7B`, bf16 |
+| Base&nbsp;model | `IFM/K2-Horizon-3.7B`, bf16 |
 | Adapter | LoRA r=64, α=128, on all 7 linear projections (q, k, v, o, gate, up, down) |
 | Algorithm | veRL 0.9.1; GRPO advantages (reward normalized within each group of 8 rollouts); DAPO dynamic sampling, which drops groups whose 8 rewards are all equal |
 | Loss | REINFORCE-style loss in bypass mode, with token-level importance sampling (threshold 2.0) and sequence-level rejection sampling against the rollout policy; clip 0.2 / 0.28; KL loss 0.01 (low-variance KL) |
@@ -329,8 +330,8 @@ The training loop, end to end:
 
 | Steps | Easy | Medium | Hard | Unanswerable |
 |---|---:|---:|---:|---:|
-| 1-25 | 90% | | | 10% |
-| 26-60 | 45% | 45% | | 10% |
+| 1-25 | 90% | – | – | 10% |
+| 26-60 | 45% | 45% | – | 10% |
 | 61-90 | 22.5% | 40.5% | 27% | 10% |
 
 ![Stacked bars of the tier mix per phase: steps 1-25 are 90% easy, steps 26-60 are 45% easy and 45% medium, steps 61-90 are 22.5% easy, 40.5% medium and 27% hard; every phase has 10% unanswerable tasks.](figures/curriculum.png)
@@ -390,10 +391,10 @@ settings: T 0.6, top-p 0.95, reasoning effort `medium`, at most 3,072 tokens per
 |---|---:|---|---:|---|
 | `pi_full_test_t15` | 2,530 | `pi` | 15 | main result: all test tasks |
 | `pi_test500_t5` | 500 | `pi` | 5 | 500 test tasks, 83-84 per repository, under a tight budget |
-| `paired_24x7` | 24 × 7 | all 7 | 15 | the same 24 test tasks in every harness format |
+| `paired_24x7` | 24&nbsp;×&nbsp;7 | all 7 | 15 | the same 24 test tasks in every harness format |
 | `unans_64` | 64 | `pi` | 15 | unanswerable questions: does it search, then abstain? |
 | `partial_18` | 18 | `pi` | 15 | questions where one of two asked-for features exists |
-| `capability` | 1,164 | | | GSM8K 400, MMLU 400, IFEval 200, HumanEval 164; T 0, `medium` effort |
+| `capability` | 1,164 | – | – | GSM8K 400, MMLU 400, IFEval 200, HumanEval 164; T 0, `medium` effort |
 
 **Statistics.** Differences are paired over the same tasks. Confidence intervals are percentile bootstrap 95% CIs
 (10,000 resamples, seed 42). Capability uses exact McNemar tests. Win/loss/tie counts compare the two models'
@@ -439,6 +440,8 @@ The trained model makes slightly more tool calls per episode (24.1 against 23.0)
 
 All 6 test repositories improve (reward / file F1 / line F1):
 
+<details><summary>Table: reward, file F1 and line F1 per repository</summary>
+
 | Repository | Tasks | Base | Step 90 | Reward delta |
 |---|---:|---|---|---:|
 | LMCache/LMCache | 431 | 0.350 / 0.413 / 0.191 | 0.405 / 0.473 / 0.241 | +0.054 |
@@ -447,6 +450,8 @@ All 6 test repositories improve (reward / file F1 / line F1):
 | scikit-learn/scikit-learn | 430 | 0.448 / 0.587 / 0.224 | 0.511 / 0.658 / 0.281 | +0.063 |
 | sgl-project/sglang | 575 | 0.253 / 0.320 / 0.116 | 0.326 / 0.395 / 0.170 | +0.073 |
 | vllm-project/aibrix | 516 | 0.356 / 0.398 / 0.225 | 0.425 / 0.470 / 0.275 | +0.069 |
+
+</details>
 
 ![Before and after reward for each of the 6 test repositories](figures/per_repo_score.png)
 
@@ -461,6 +466,8 @@ too small to read much into:
 
 ![Before and after reward per language with at least 50 test questions. All six improve, from +0.04 for C to +0.07 for Go and C++.](figures/per_language.png)
 
+<details><summary>Table: reward and submit rate per language</summary>
+
 | Language | Tasks | Base | Step 90 | Delta | Submit, base → step 90 |
 |---|---:|---:|---:|---:|---|
 | Python | 1,513 | 0.344 | 0.408 | +0.064 | 82.0% → 96.4% |
@@ -469,11 +476,15 @@ too small to read much into:
 | Rust | 244 | 0.325 | 0.374 | +0.049 | 81.1% → 94.7% |
 | YAML | 67 | 0.217 | 0.272 | +0.055 | 82.1% → 94.0% |
 | C | 55 | 0.265 | 0.303 | +0.039 | 72.7% → 90.9% |
-| TSX / TypeScript / JavaScript | 18 | | | | |
+| TSX, TypeScript, JavaScript | 18 | 0.201 | 0.299 | +0.098 | too few tasks to read |
+
+</details>
 
 ### 8.4 By question style
 
 ![Before and after reward for the six question styles. All improve; agent hand-off questions gain most (+0.09) and terse IDE queries least (+0.04).](figures/per_style.png)
+
+<details><summary>Table: reward per question style</summary>
 
 | Style | Tasks | Base | Step 90 | Delta |
 |---|---:|---:|---:|---:|
@@ -483,6 +494,8 @@ too small to read much into:
 | `noisy_casual` | 440 | 0.343 | 0.403 | +0.060 |
 | `symptom_debug` | 416 | 0.352 | 0.402 | +0.050 |
 | `terse_ide` | 426 | 0.319 | 0.360 | +0.041 |
+
+</details>
 
 The largest gains are on the hand-off style, the one a parent agent would send, and on "how does X work"
 questions. Terse IDE-style queries improve least.
@@ -534,15 +547,18 @@ stalls far less often on the last turn:
 
 ### 8.7 Unanswerable and partial questions
 
-| Model | `unans_64` abstains | `unans_64` reward | `partial_18` reward | `partial_18` file F1 | `partial_18` line F1 |
-|---|---:|---:|---:|---:|---:|
-| Base | 29.7% | 0.083 | 0.148 | 0.147 | 0.069 |
-| Step 90 | 43.8% | 0.125 | 0.315 | 0.337 | 0.190 |
+| Set | Metric | Base | Step 90 |
+|---|---|---:|---:|
+| `unans_64` | abstains | 29.7% | 43.8% |
+| `unans_64` | reward | 0.083 | 0.125 |
+| `partial_18` | reward | 0.148 | 0.315 |
+| `partial_18` | file F1 | 0.147 | 0.337 |
+| `partial_18` | line F1 | 0.069 | 0.190 |
 
 The trained model abstains more often when the code is missing. Not every abstention earns credit: the reward
 requires a real search first (§5), and 0.125 × 3 means 24 of the 64 tasks were credited. Its false-abstention rate on
-the answerable test set rose from 1.0% to 4.0% (§8.1). Commercial models abstain far more on `unans_64`:
-`gpt-6-luna` 20.3%, `gpt-6.1-terra` 79.7%, `gpt-6.2-sol` 81.3% (earlier `_stage3_v2` runs in `data/eval/`, not
+the answerable test set rose from 1.0% to 4.0% (§8.1). Two commercial models abstain far more on `unans_64`,
+`gpt-6.1-terra` 79.7% and `gpt-6.2-sol` 81.3%, while `gpt-6-luna` abstains less, 20.3% (earlier runs, not
 published).
 
 On `partial_18` the trained model more than doubles its reward. It submits more often (61.1% → 88.9%), and its
@@ -587,7 +603,7 @@ With reasoning effort `low`, step 90 spends about 1.6× less model time per epis
 
 ### 9.1 Where step 90 still fails
 
-Outcomes of the 2,530 step-90 test episodes:
+Selected outcomes of the 2,530 step-90 test episodes. The rows overlap and don't add up to 2,530:
 
 | Outcome | Episodes |
 |---|---:|
@@ -595,7 +611,7 @@ Outcomes of the 2,530 step-90 test episodes:
 | Submitted, but no named file earned credit (file F1 = 0) | 521 (20.6%) |
 | Right file, wrong lines (file F1 > 0, line F1 = 0) | 157 (6.2%) |
 | False abstention | 101 (4.0%) |
-| No submission: turn limit 97, no tool call 1 | 98 (3.9%) |
+| No submission (97 hit the turn limit, 1 made no tool call) | 98 (3.9%) |
 | At least one malformed call | 286 (11.3%) |
 
 The biggest failure is a submission whose files earn no credit, in about one episode in five. In 493 of the 521 the
@@ -782,11 +798,11 @@ The reward went through five designs in five days. Each change came from a measu
 
 | When | Reward | What it paid for | Why it changed |
 |---|---|---|---|
-| Nov 26 | `span_score` + bonuses and penalties | `0.30·F1_file + 0.35·F1_span_hit + 0.35·F1_line`, a bonus for reading answer code, a per-turn penalty | A turn penalty of 0.03 a turn (up to 0.15) could cancel the whole 0.15 reading bonus, and the early runs gamed it. Cut to 0.005 a turn after 4 free turns |
-| Nov 27 | Calibrated "router" reward, 26 settings | the above plus a stated confidence scored by a Brier term, penalties for wrong files, unread files, duplicate calls and low-confidence guesses, and graded credit for abstaining | The model became too timid (below) |
-| Nov 28 | Candidates v4-v6, then zero-weight formulas | F2 instead of F1, recall at 10 files, line precision, a turn-speed factor | Tuned on the test set, so at risk of overfitting it; the speed factor turned out to be a measurement artefact |
-| Nov 28 | `stage3_simple` | `(F2_file + F1_line + GT_read)/3`, 0 unless a read, submitted line hits; 1/3 for abstaining after a real search | Too sparse: most episodes of a weak model score exactly 0 |
-| Nov 30 | `stage3_dense` (used for the K2 run) | `stage3_simple` plus half credit for reading answer code even when the submission misses | Kept for the K2 run |
+| Nov&nbsp;26 | `span_score` + bonuses and penalties | `0.30·F1_file + 0.35·F1_span_hit + 0.35·F1_line`, a bonus for reading answer code, a per-turn penalty | A turn penalty of 0.03 a turn (up to 0.15) could cancel the whole 0.15 reading bonus, and the early runs gamed it. Cut to 0.005 a turn after 4 free turns |
+| Nov&nbsp;27 | Calibrated "router" reward, 26 settings | the above plus a stated confidence scored by a Brier term, penalties for wrong files, unread files, duplicate calls and low-confidence guesses, and graded credit for abstaining | The model became too timid (below) |
+| Nov&nbsp;28 | Candidates v4-v6, then zero-weight formulas | F2 instead of F1, recall at 10 files, line precision, a turn-speed factor | Tuned on the test set, so at risk of overfitting it; the speed factor turned out to be a measurement artefact |
+| Nov&nbsp;28 | `stage3_simple` | `(F2_file + F1_line + GT_read)/3`, 0 unless a read, submitted line hits; 1/3 for abstaining after a real search | Too sparse: most episodes of a weak model score exactly 0 |
+| Nov&nbsp;30 | `stage3_dense` (used for the K2 run) | `stage3_simple` plus half credit for reading answer code even when the submission misses | Kept for the K2 run |
 
 **The calibrated reward made the model timid.** Stage 2b of the Gemma work trained with a softened version of the
 26-setting reward: smaller penalties for wrong and unread files, a weaker confidence term, and a small cost instead of
@@ -872,8 +888,12 @@ positive reward, the share with zero line F1 fell from 23.8% at step 0 to 22.6% 
 ## 12. Reproducing
 
 - **Rebuild every results table** from the published evaluation outputs, on CPU:
-  `uv run scripts/download.py --groups results`, then
-  `uv run scripts/report.py --base results/k2_base --model results/k2_step90`.
+
+  ```bash
+  uv run scripts/download.py --groups results
+  uv run scripts/report.py --base results/k2_base --model results/k2_step90
+  ```
+
 - **The data scripts** reproduce byte for byte from the published LLM outputs, except for 8 tasks whose
   reference score changes, 7 of which change tier ([RESULTS.md](RESULTS.md#reproducing)).
 - **Training and evaluation:** see the README's [appendix](../README.md#appendix-rebuild-it).

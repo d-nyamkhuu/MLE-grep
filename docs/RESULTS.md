@@ -26,10 +26,18 @@ all rows use the same reward. Differences are paired over the same tasks, with p
 
 All 2,530 test tasks from 6 repositories never seen in training, `pi` harness, 15 turns, no hints.
 
-| Model | n | stage3_dense R | stage3_simple R | f1_file | f1_line | gt_read | Submit | Abstain | Malformed/ep | Turns (calls/turn) |
-|---|---|---|---|---|---|---|---|---|---|---|
-| k2_base | 2530 | 0.3427 | 0.3121 | 0.4107 | 0.1863 | 0.5188 | 82.1% | 1.0% | 0.166 | 13.35 (1.72) |
-| k2_step90 | 2530 | 0.4073 | 0.3750 | 0.4801 | 0.2381 | 0.5483 | 96.1% | 4.0% | 0.130 | 12.87 (1.87) |
+| Metric | k2_base | k2_step90 |
+|---|---|---|
+| n | 2530 | 2530 |
+| stage3_dense R | 0.3427 | 0.4073 |
+| stage3_simple R | 0.3121 | 0.3750 |
+| f1_file | 0.4107 | 0.4801 |
+| f1_line | 0.1863 | 0.2381 |
+| gt_read | 0.5188 | 0.5483 |
+| Submit | 82.1% | 96.1% |
+| Abstain | 1.0% | 4.0% |
+| Malformed/ep | 0.166 | 0.130 |
+| Turns (calls/turn) | 13.35 (1.72) | 12.87 (1.87) |
 
 Paired difference, step 90 minus base:
 
@@ -51,7 +59,7 @@ Per repository (stage3_dense R / f1_file / f1_line): all 6 improve.
 | sgl-project/sglang | 575 | 0.253/0.320/0.116 | 0.326/0.395/0.170 | +0.073 |
 | vllm-project/aibrix | 516 | 0.356/0.398/0.225 | 0.425/0.470/0.275 | +0.069 |
 
-Where step 90 still fails:
+Selected outcomes of the step-90 episodes, including where it still fails (the rows overlap):
 
 | Outcome | Episodes |
 |---|---|

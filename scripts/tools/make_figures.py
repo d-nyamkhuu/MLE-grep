@@ -17,6 +17,7 @@ import json
 import math
 import random
 import sys
+import textwrap
 from collections.abc import Callable
 from pathlib import Path
 
@@ -31,6 +32,7 @@ OUT = ROOT / "docs/figures"
 
 GRAY, LIGHT, BLUE, ORANGE = "#9c9c9c", "#d6d6d6", "#257de0", "#f47230"
 TEXT, MUTED, GRID = "#191919", "#666666", "#ececec"
+LEGEND = 11  # legend font size of the training-curve figures
 
 # Lato if installed (fonts-lato), else the next available; DejaVu Sans always exists.
 plt.rcParams.update({"font.size": 13, "font.family": "sans-serif",
@@ -60,18 +62,64 @@ def frame(title: str, subtitle: str, source: str, size: tuple[float, float] = (9
     return fig, (axes[0, 0] if grid == (1, 1) else axes), top
 
 
-def save(fig, top: float, name: str, bottom: float = 0.01) -> None:
+def dodge_gridlines(fig, margin: float = 5) -> None:
+    """Shift each value label made by `value_label` right until no vertical gridline runs through it (margin in
+    pixels). Runs after the layout is final, since label widths in data units depend on it."""
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    for ax in fig.axes:
+        lo, hi = sorted(ax.get_xlim())
+        grid = [ax.transData.transform((x, 0))[0] for x in ax.get_xticks() if lo <= x <= hi]
+        for t in ax.texts:
+            if not getattr(t, "dodge", False):
+                continue
+            for _ in range(4):
+                box = t.get_window_extent(renderer)
+                hit = [g for g in grid if box.x0 - margin < g < box.x1 + margin]
+                if not hit:
+                    break
+                dx, dy = t.xyann
+                t.xyann = (dx + (max(hit) + margin + 1 - box.x0) * 72 / fig.dpi, dy)
+
+
+def value_label(ax, text: str, x: float, y: float, dodge: bool = True) -> None:
+    """A label 10 points right of (x, y) on a white box; with `dodge`, `dodge_gridlines` keeps it off the vertical
+    gridlines (only where the gridlines are far enough apart for a nearby gap)."""
+    t = ax.annotate(text, (x, y), xytext=(10, 0), textcoords="offset points", va="center", ha="left", color=TEXT,
+                    fontsize=12, bbox=CLEAR)
+    t.dodge = dodge
+
+
+def save(fig, top: float, name: str, bottom: float = 0.01, left: float | None = None) -> None:
+    """`left` pins the left edge of the plot (figure fraction), so figures with different label widths line up."""
     fig.tight_layout(rect=(0, bottom, 1, top))
+    if left is not None:
+        fig.subplots_adjust(left=left)
+    dodge_gridlines(fig)
     path = OUT / name
     fig.savefig(path, facecolor="white")
     plt.close(fig)
     print(path.relative_to(ROOT))
 
 
+def signed(fmt: str, v: float) -> str:
+    """Format a signed number with a real minus sign (U+2212), which reads better than a hyphen."""
+    return fmt.format(v).replace("-", "\u2212")
+
+
+# A white box behind a value label, so a gridline never runs through it.
+CLEAR = {"facecolor": "white", "edgecolor": "none", "pad": 1.5}
+# One x range for the before/after reward charts (per_*.png), so equal gains draw at equal lengths.
+REWARD_X = (0.15, 0.62)
+
+
 def dumbbell(rows: list[tuple[str, float, float]], name: str, title: str, subtitle: str, source: str,
              xlabel: str = "Average reward (0 to 1, higher is better)", fmt: str = "{:+.2f}",
-             ends: tuple[str, str] = ("before", "after"), xmax: float | None = None) -> None:
-    """rows: (label, before, after), drawn bottom to top in the given order."""
+             ends: tuple[str, str] = ("before", "after"), xmax: float | None = None,
+             xlim: tuple[float, float] | None = None, dodge: bool = True) -> None:
+    """rows: (label, before, after), drawn bottom to top in the given order. `xlim` fixes the x range (with
+    two-decimal ticks) so several charts share one scale; otherwise it fits the data. `dodge` moves value labels off
+    the gridlines; turn it off where the gridlines are too close together for that."""
     fig, ax, top = frame(title, subtitle, source, size=(9, 1.6 + 0.62 * len(rows)))
     lo = min(min(b, a) for _, b, a in rows)
     hi = max(max(b, a) for _, b, a in rows)
@@ -81,19 +129,24 @@ def dumbbell(rows: list[tuple[str, float, float]], name: str, title: str, subtit
         ax.plot([b, a], [y, y], color=LIGHT, lw=3, zorder=1, solid_capstyle="round")
         ax.scatter(b, y, s=110, color=GRAY, zorder=2, edgecolor="white", linewidth=2)
         ax.scatter(a, y, s=130, color=color, zorder=3, edgecolor="white", linewidth=2)
-        ax.text(max(a, b) + pad * 0.35, y, fmt.format(a - b), va="center", ha="left", color=TEXT, fontsize=12)
+        value_label(ax, signed(fmt, a - b), max(a, b), y, dodge=dodge)
     ax.set_yticks(range(len(rows)), [r[0] for r in rows], color=TEXT)
-    ax.set_xlim(lo - pad, xmax if xmax is not None else hi + pad * 2.2)
+    if xlim is not None:
+        ax.set_xlim(*xlim)
+        ticks = [t / 10 for t in range(math.ceil(xlim[0] * 10), math.floor(xlim[1] * 10) + 1)]
+        ax.set_xticks(ticks, [f"{t:.2f}" for t in ticks])
+    else:
+        ax.set_xlim(lo - pad, xmax if xmax is not None else hi + pad * 2.2)
     ax.set_ylim(-0.6, len(rows) - 0.2)
     ax.set_xlabel(xlabel, color=MUTED)
     ax.grid(axis="x", color=GRID, lw=1)
     ax.set_axisbelow(True)
     _, b, a = rows[-1]
     ax.annotate(ends[0], (b, len(rows) - 1), xytext=(0, 13), textcoords="offset points", ha="center",
-                color=MUTED, fontsize=12)
+                color=MUTED, fontsize=12, bbox=CLEAR)
     ax.annotate(ends[1], (a, len(rows) - 1), xytext=(0, 13), textcoords="offset points", ha="center",
-                color=BLUE if a >= b else ORANGE, fontsize=12, fontweight="bold")
-    save(fig, top, name)
+                color=BLUE if a >= b else ORANGE, fontsize=12, fontweight="bold", bbox=CLEAR)
+    save(fig, top, name, left=0.24 if xlim is not None else None)  # shared scale: same plot width too
 
 
 # ---------------------------------------------------------------- README figures
@@ -102,10 +155,14 @@ def dumbbell(rows: list[tuple[str, float, float]], name: str, title: str, subtit
 def per_repo() -> None:
     base, step = load("k2_base", "pi_full_test_t15")["by_repo"], load("k2_step90", "pi_full_test_t15")["by_repo"]
     repos = sorted(base, key=lambda r: step[r]["avg_reward"])
-    rows = [(f"{r.split('/')[1]}  ({base[r]['n']})", base[r]["avg_reward"], step[r]["avg_reward"]) for r in repos]
+    names = {"LMCache/LMCache": "LMCache", "ai-dynamo/nixl": "NIXL", "huggingface/tokenizers": "tokenizers",
+             "scikit-learn/scikit-learn": "scikit-learn", "sgl-project/sglang": "SGLang",
+             "vllm-project/aibrix": "AIBrix"}  # as the prose writes them
+    rows = [(f"{names.get(r, r.split('/')[1])}  ({base[r]['n']})", base[r]["avg_reward"], step[r]["avg_reward"])
+            for r in repos]
     dumbbell(rows, "per_repo_score.png", "The trained model scores higher in all 6 unseen repositories",
              "Same 2,530 test questions, before and after training. Count of questions in brackets.",
-             "results/k2_{base,step90}/pi_full_test_t15.json (by_repo)")
+             "results/k2_{base,step90}/pi_full_test_t15.json (by_repo)", xlim=REWARD_X)
 
 
 def endings() -> None:
@@ -133,7 +190,8 @@ def endings() -> None:
             ("Before, 15 turns", shares("k2_base", "pi_full_test_t15")),
             ("After, 15 turns", shares("k2_step90", "pi_full_test_t15"))]
     fig, ax, top = frame("The trained model almost always finishes its search",
-                         "How each test episode ended. 15 turns: all 2,530 questions. 5 turns: the first 500.",
+                         "How each test episode ended. 15 turns: all 2,530 questions. 5 turns: 500 of them, 83-84 per "
+                         "repository.",
                          "results/k2_{base,step90}/{pi_full_test_t15,pi_test500_t5}.json", size=(9, 4.6))
     for y, (label, sh) in enumerate(bars):
         left = 0.0
@@ -175,9 +233,10 @@ def capability() -> None:
         ax.plot([bv, av], [y, y], color=LIGHT, lw=3, zorder=1)
         ax.scatter(bv, y, s=110, color=GRAY, zorder=2, edgecolor="white", linewidth=2)
         ax.scatter(av, y, s=130, color=BLUE if av >= bv else ORANGE, zorder=3, edgecolor="white", linewidth=2)
-        ax.text(max(av, bv) + 0.6, y, f"{av - bv:+.1f} pts", va="center", color=TEXT, fontsize=12)
+        value_label(ax, signed("{:+.1f} pp", av - bv), max(av, bv), y)
     ax.set_yticks(range(len(rows)), [r[0] for r in rows], color=TEXT)
     ax.set_xlim(78, 100)
+    ax.set_xticks(range(80, 101, 5))
     ax.set_xlabel("Accuracy (%)", color=MUTED)
     ax.grid(axis="x", color=GRID)
     ax.set_axisbelow(True)
@@ -233,7 +292,22 @@ def breakdown(key: str, name: str, title: str, label: Callable[[str], str], min_
     rows = [(f"{label(k)}  ({step[k]['n']})", base[k]["avg_reward"], step[k]["avg_reward"]) for k in keys]
     subtitle = ("Same questions, before and after training, sorted by gain. Count in brackets."
                 if suite != "paired_24x7" else "The same 24 test questions in each format. Small samples: no error bars.")
-    dumbbell(rows, name, title, subtitle, f"results/k2_{{base,step90}}/{suite}.json ({key})")
+    dumbbell(rows, name, title, subtitle, f"results/k2_{{base,step90}}/{suite}.json ({key})", xlim=REWARD_X)
+
+
+def per_language() -> None:
+    breakdown("by_language", "per_language.png", "Every language with 50+ test questions improves",
+              lambda k: {"cpp": "C++", "c": "C", "yaml": "YAML"}.get(k, k.capitalize()))
+
+
+def per_style() -> None:
+    breakdown("by_query_style", "per_style.png", "All six question styles improve; hand-offs gain most",
+              lambda k: k.removeprefix("query_"))
+
+
+def per_harness() -> None:
+    breakdown("by_harness", "per_harness.png", "Six of seven agent formats improve; hermes gets worse",
+              lambda k: k, min_n=1, suite="paired_24x7")
 
 
 def gain_spread() -> None:
@@ -279,16 +353,17 @@ def funnel() -> None:
     rows = [
         ("Merged PRs collected", s["total_raw_prs"], GRAY),
         ("Kept as tasks", s["total_kept"], GRAY),
-        ("  test split (6 held-out repos)", splits["test"], BLUE),
-        ("  validation split", splits["validation"], GRAY),
-        ("  training split", splits["train"], GRAY),
+        ("  Test split (6 held-out repos)", splits["test"], BLUE),
+        ("  Validation split", splits["validation"], GRAY),
+        ("  Training split", splits["train"], GRAY),
         ("Teacher attempted", len(teacher), GRAY),
         ("Teacher found an answer file", found, GRAY),
         ("Survived audit, tiered", tiers, GRAY),
         ("RL training set (+420 unanswerable)", rl, BLUE),
     ]
     fig, ax, top = frame("From 41,693 pull requests to 3,437 training tasks",
-                         "Each bar is a stage of the data pipeline, from build_dataset.py to build_rl_dataset.py.",
+                         "Each bar is a stage of the data pipeline, from build_dataset.py to build_rl_dataset.py.\n"
+                         "Blue: the test set and the RL training set.",
                          "data/processed/stats.json, data/dataset, data/rollouts, data/tiers.jsonl, data/rl",
                          size=(9, 5.4))
     for y, (label, n, color) in enumerate(rows):
@@ -334,10 +409,11 @@ def frontier() -> None:
     """Reward on the 2,530-task test, pi format, 15 turns. gpt-6-luna is from an earlier run (docs/RESULTS.md)."""
     rows = [("Base model", load("k2_base", "pi_full_test_t15")["overall"]["avg_reward"], GRAY),
             ("Trained (step 90)", load("k2_step90", "pi_full_test_t15")["overall"]["avg_reward"], BLUE),
-            ("gpt-6-luna*", 0.5099, GRAY)]
+            ("gpt-6-luna", 0.5099, GRAY)]
     fig, ax, top = frame("Training closes about 40% of the gap to a commercial model",
-                         "Average reward on all 2,530 test questions, pi format, 15 turns.",
-                         "results/*/pi_full_test_t15.json; *gpt-6-luna from an earlier, unpublished run (docs/RESULTS.md)",
+                         "Average reward on all 2,530 test questions, pi format, 15 turns. gpt-6-luna's number comes\n"
+                         "from an earlier, unpublished run.",
+                         "results/*/pi_full_test_t15.json; gpt-6-luna from an earlier, unpublished run (docs/RESULTS.md)",
                          size=(9, 3.4))
     for y, (label, v, color) in enumerate(rows):
         ax.barh(y, v, color=color, height=0.6)
@@ -399,7 +475,7 @@ def per_answer_files() -> None:
     rows = [(f"{label[k]}  ({len(b[k])})", sum(b[k]) / len(b[k]), sum(a[k]) / len(a[k])) for k in (4, 3, 2, 1)]
     dumbbell(rows, "per_answer_files.png", "Harder questions score lower, but all of them improve",
              "Reward by number of files in the answer key. Count of test questions in brackets.",
-             "results/k2_{base,step90}/pi_full_test_t15.json (gt_files)")
+             "results/k2_{base,step90}/pi_full_test_t15.json (gt_files)", xlim=REWARD_X)
 
 
 # ---------------------------------------------------------------- training curves
@@ -488,11 +564,12 @@ def training_curve() -> None:
         return
     val_paired_diffs()
     fig, axes, top = frame(
-        "Most of the validation gain came in the first 10 steps; it was flat after step 50",
-        "Top: reward on each step's 128 training episodes, with a 5-step average. The tasks get harder in each phase,\n"
-        "so it is not comparable across phases. Bottom: validation reward on the same 98 answerable tasks, 4 tries each.",
+        "Validation reward rose early and was flat after step 50",
+        "Top: reward on each step's 128 training episodes, with a 5-step average. The tasks get harder in\n"
+        "each phase, so it is not comparable across phases. Bottom: validation reward on the same 98\n"
+        "answerable tasks, 4 tries each.",
         "data/runs/stage3_k2_horizon (train_trajectory_1_120_clean.jsonl, behavior_summary.jsonl, "
-        "val_trajectory_0_120.json)", size=(9.5, 8.4), grid=(2, 1), sharex=True,
+        "val_trajectory_0_120.json)", size=(9, 8.6), grid=(2, 1), sharex=True,
         gridspec_kw={"height_ratios": [1.1, 1]})
     up, low = axes[0, 0], axes[1, 0]
     phase_bands(up, label=True)
@@ -509,24 +586,32 @@ def training_curve() -> None:
         low.scatter([s for s, _ in dots], [v for _, v in dots], s=50, color=color, edgecolor="white", linewidth=1.5,
                     zorder=4)
     for s, v in main:
-        if s in (0, 10, 50, 90):
-            low.annotate(f"{v:.3f}", (s, v), xytext=(9, -4) if s == 0 else (0, 9), textcoords="offset points",
-                         ha="left" if s == 0 else "center", fontsize=10.5, color=TEXT,
-                         fontweight="bold" if s == 90 else "normal")
+        if s in (10, 50):
+            low.annotate(f"{v:.3f}", (s, v), xytext=(0, 9), textcoords="offset points", ha="center", fontsize=10.5,
+                         color=TEXT)
+        elif s == 90:  # right of the dashed step-90 line, not on it
+            low.annotate(f"{v:.3f}", (s, v), xytext=(6, 7), textcoords="offset points", ha="left", fontsize=10.5,
+                         color=TEXT, fontweight="bold")
+        elif s == 0:
+            low.annotate(f"{v:.3f}", (s, v), xytext=(9, -1), textcoords="offset points", ha="left", va="center",
+                         fontsize=10.5, color=TEXT)
+            low.annotate("step 0 is the base model; its validation used an fp8 KV cache, later ones bf16", (s, v),
+                         xytext=(48, -1), textcoords="offset points", ha="left", va="center", fontsize=10,
+                         color=MUTED)
     gone = [(p["step"], p["ans_mean4"]) for p in run["val"] if p["branch"] != "main_lineage"]
     low.scatter([s for s, _ in gone], [v for _, v in gone], s=50, facecolor="white", edgecolor=ORANGE, linewidth=1.8,
-                zorder=4, label="Branch that was rolled back")
-    low.text(13, 0.165, "step 0 is the base model; its validation used an fp8 KV cache, later ones bf16",
-             color=MUTED, fontsize=10)
+                zorder=4, label="Validation of rolled-back branches (steps "
+                + ", ".join(str(s) for s, _ in sorted(gone)) + ")")
     low.grid(axis="y", color=GRID)
     low.set_axisbelow(True)
     low.set_ylim(0.14, 0.35)
     low.set_ylabel("Validation reward", color=MUTED)
     low.set_xlabel("Training step", color=MUTED)
     low.set_xticks([0, 10, 25, 40, 60, 70, 90, 120])
+    low.set_xlim(-4, 122)  # room for the step-0 marker
     handles, labels = up.get_legend_handles_labels()
     h2, l2 = low.get_legend_handles_labels()
-    fig.legend(handles + h2, labels + l2, loc="lower center", ncol=2, frameon=False, fontsize=10.5,
+    fig.legend(handles + h2, labels + l2, loc="lower center", ncol=2, frameon=False, fontsize=LEGEND,
                bbox_to_anchor=(0.5, 0.03))
     save(fig, top, "training_curve.png", bottom=0.1)
 
@@ -535,25 +620,28 @@ def training_behavior() -> None:
     run = k2_run()
     if run is None:
         return
-    panels = [("ans_f1_file", "File F1 (answerable tasks)", 1.0, (0.3, 0.9)),
+    panels = [("ans_f1_file", "File F1 (answerable tasks)", 1.0, (0.2, 0.9)),
               ("ans_f1_line", "Line F1 (answerable tasks)", 1.0, (0.0, 0.5)),
               ("malformed_calls", "Malformed tool calls per episode", 1.0, (0.0, 0.45)),
               ("no_submit_rate", "Episodes that never submitted (%)", 100.0, (0.0, 40.0))]
     fig, axes, top = frame(
         "In training, episodes with no answer fell from 29% (steps 1-5) to 2% (41-59)",
-        "Per-step training rollouts, 128 episodes each, 5-step average; shading marks the curriculum phases. F1 held as the\n"
-        "tasks got harder. Malformed calls and no-submit rates are missing for steps 60-70, all four for the rerun's 91-100.",
+        "Per-step training rollouts, 128 episodes each, 5-step average; shading marks the curriculum phases.\n"
+        "F1 held as the tasks got harder. Malformed calls and no-submit rates are missing for steps 60-70,\n"
+        "all four for the rerun's 91-100.",
         "data/runs/stage3_k2_horizon (train_trajectory_1_120_clean.jsonl, behavior_summary.jsonl)",
-        size=(10, 7.6), grid=(2, 2), sharex=True)
+        size=(9, 7.8), grid=(2, 2), sharex=True)
     for ax, (key, label, scale, ylim) in zip(axes.flat, panels, strict=True):
         phase_bands(ax, label=False)
         train_lines(ax, run, key, scale)
         ax.set_title(label, loc="left", fontsize=12, color=TEXT)
         ax.set_ylim(*ylim)
+        if key == "ans_f1_file":  # start on a labelled tick below the data
+            ax.set_yticks([0.2, 0.4, 0.6, 0.8])
         ax.set_xticks([1, 25, 60, 90, 120])
     for ax in axes[1]:
         ax.set_xlabel("Training step", color=MUTED)
-    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False, fontsize=10.5,
+    fig.legend(*axes[0, 0].get_legend_handles_labels(), loc="lower center", ncol=2, frameon=False, fontsize=LEGEND,
                bbox_to_anchor=(0.5, 0.03))
     save(fig, top, "training_behavior.png", bottom=0.11)
 
@@ -571,14 +659,14 @@ def k2_collapse() -> None:
         return
     main = run["train"]
     fig, axes, top = frame("The first K2 run fell apart after step 15; the restart from step 10 did not",
-                           "Per-step training episodes (128 each). Orange: fp8 KV cache, no KL loss, learning rate 5e-5. "
-                           "Blue: restarted from\nstep 10 with a bf16 cache, the mismatch correction, KL loss 0.01 and "
+                           "Per-step training episodes (128 each). Orange: fp8 KV cache, no KL loss, learning rate 5e-5.\n"
+                           "Blue: restarted from step 10 with a bf16 cache, the mismatch correction, KL loss 0.01 and\n"
                            "learning rate 2.5e-5. Both still on easy tasks.",
                            "data/runs/stage3_k2_horizon/{train_collapse_steps1_28,train_trajectory_1_120_clean}.jsonl",
-                           size=(10, 7.2), grid=(2, 2), sharex=True)
+                           size=(9, 7.6), grid=(2, 2), sharex=True)
     panels = [("Answerable training reward", "ans_reward", "ans_reward", 1, (0.2, 0.75)),
               ("Episodes that never submitted (%)", "timeout_rate", "no_submit_rate", 100, (0, 40)),
-              ("Answerable file F1", "ans_f1_file", "ans_f1_file", 1, (0.3, 0.9))]
+              ("Answerable file F1", "ans_f1_file", "ans_f1_file", 1, (0.2, 0.9))]
     for ax, (title, kf, km, scale, ylim) in zip(axes.flat, panels, strict=False):
         root = [(s, fp8[s][kf] * scale) for s in range(1, 11)]
         bad = [(s, fp8[s][kf] * scale) for s in range(10, 29) if fp8[s].get(kf) is not None]
@@ -588,6 +676,8 @@ def k2_collapse() -> None:
             ax.plot(*zip(*pts, strict=True), color=color, lw=2, marker="o", markersize=4, label=label)
         ax.set_title(title, loc="left", color=TEXT, fontsize=12)
         ax.set_ylim(*ylim)
+        if kf == "ans_f1_file":  # start on a labelled tick below the data
+            ax.set_yticks([0.2, 0.4, 0.6, 0.8])
     ax = axes[1, 1]
     audit = [(s, fp8[s]["unknown_tools_count"]) for s in sorted(fp8) if "unknown_tools_count" in fp8[s]]
     ax.bar([s for s, _ in audit], [n for _, n in audit], color=ORANGE, width=0.7)
@@ -600,12 +690,14 @@ def k2_collapse() -> None:
         ax.axvline(10, color=GRAY, lw=1, ls=(0, (2, 2)), zorder=1)
         ax.grid(axis="y", color=GRID)
         ax.set_axisbelow(True)
-        ax.set_xlim(0.5, 28.5)
+        ax.set_xlim(-0.2, 28.5)  # x padding and tick padding keep the "1" clear of the "0" on the y axis
         ax.set_xticks([1, 5, 10, 15, 20, 25, 28])
+        ax.tick_params(axis="x", pad=8)
+        ax.tick_params(axis="y", pad=6)
     for ax in axes[1]:
         ax.set_xlabel("Training step", color=MUTED)
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False, fontsize=10.5, bbox_to_anchor=(0.5, 0.0))
+    fig.legend(handles, labels, loc="lower center", ncol=3, frameon=False, fontsize=LEGEND, bbox_to_anchor=(0.5, 0.0))
     save(fig, top, "k2_collapse.png", bottom=0.06)
 
 
@@ -626,7 +718,7 @@ def k2_temperature() -> None:
                          "Perplexity of the model's own training samples (log scale), on the steps where it was logged. "
                          "Labels:\nshare of rollouts with word salad. Both branches start from step 40.",
                          "data/runs/stage3_k2_horizon/{train_trajectory_1_120_clean,train_entropy_spike_T1_steps41_59}"
-                         ".jsonl", size=(9.5, 5.2))
+                         ".jsonl", size=(9, 5.2))
     for pts, color, label in [(early, GRAY, "Temperature 1.0, steps 11-40 (kept)"),
                               (spike, ORANGE, "Temperature 1.0, steps 41-59 (rolled back)"),
                               (cool, BLUE, "Temperature 0.7 from step 41 (kept)")]:
@@ -646,7 +738,7 @@ def k2_temperature() -> None:
     ax.set_ylabel("Rollout perplexity", color=MUTED)
     ax.grid(axis="y", color=GRID)
     ax.set_axisbelow(True)
-    ax.legend(loc="upper left", frameon=False, fontsize=10.5)
+    ax.legend(loc="upper left", frameon=False, fontsize=LEGEND)
     save(fig, top, "k2_temperature.png")
 
 
@@ -685,17 +777,18 @@ def model_switch() -> None:
 
 # ---------------------------------------------------------------- history figures (REPORT §5 and §11)
 
-# Strongest searcher first (by file F1 on the test set). Commercial models ran 5 turns, Gemma 15.
+# Strongest searcher first (by file F1 on the test set). Commercial models ran 5 turns, Gemma 15. Gemma labels match
+# model_switch(); the LoRA step-80 run is the trained Stage 2b model.
 AUDIT_MODELS = [("gpt-6.2-sol", "gpt-6.2-sol_pi_full_test"), ("gpt-6.1-terra", "gpt-6.1-terra_pi_full_test"),
                 ("gpt-6-luna", "gpt-6-luna_pi_full_test"),
-                ("Gemma, RL full fine-tune", "gemma4_e4b_step90_pi_full_test_t15"),
-                ("Gemma, Stage 2b", "gemma4_lora64_step80_pi_full_test_t15"),
-                ("Gemma, untrained", "base_gemma4_e4b_pi_full_test_t15")]
+                ("Gemma, RL full fine-tune (step 90)", "gemma4_e4b_step90_pi_full_test_t15"),
+                ("Gemma, distilled + RL (LoRA, step 80)", "gemma4_lora64_step80_pi_full_test_t15"),
+                ("Gemma-4-E4B, untrained", "base_gemma4_e4b_pi_full_test_t15")]
 # The two 26-setting rewards no longer exist in src/. These means come from the offline auditor as it was before
 # the cleanup (`git show 15da4ba^:scripts/optimize_reward_offline.py`, candidates "Old_Stage2b_Init" and
 # "Stage2b_FIX_B", score_episode(..., impute_missing_conf=True)) on the same six files as AUDIT_MODELS.
-OLD_REWARDS = {"Its first settings": [-0.245, -0.192, 0.089, -0.121, -0.131, -0.183],
-               "Softened (trained Stage 2b)": [0.105, 0.164, 0.292, 0.129, 0.061, 0.024]}
+OLD_REWARDS = {"First calibrated reward (26 settings)": [-0.245, -0.192, 0.089, -0.121, -0.131, -0.183],
+               "Softened (trained Gemma Stage 2b)": [0.105, 0.164, 0.292, 0.129, 0.061, 0.024]}
 
 
 def audit_paths() -> list[Path] | None:
@@ -718,21 +811,25 @@ def reward_ranking() -> None:
                            "each bar is its rank.",
                            "data/eval/*_pi_full_test*.jsonl; 26-setting rewards from the pre-cleanup auditor (15da4ba^), "
                            "final from src/mle_grep_env/replay.py",
-                           size=(11.5, 4.9), grid=(1, 3), sharey=True)
+                           size=(9, 5.6), grid=(1, 3), sharey=True, sharex=True)
+    # One x scale for all three panels, so bar lengths compare across rewards; the right part holds the labels.
+    lo = min(0.0, *(v for _, vals in panels for v in vals))
+    hi = max(v for _, vals in panels for v in vals)
+    ticks = [t / 10 for t in range(math.floor(lo * 5) * 2, math.floor(hi * 5) * 2 + 1, 2)]
     for ax, (name, vals) in zip(axes[0], panels, strict=True):
         rank = {i: r + 1 for r, i in enumerate(sorted(range(len(vals)), key=lambda i: -vals[i]))}
-        lo, hi = min(0.0, *vals), max(vals)
-        span = hi - lo
         for y, v in enumerate(vals):
             color = BLUE if y == 0 else GRAY if y < 3 else LIGHT
             ax.barh(y, v, color=color, height=0.62)
-            ax.text(max(v, 0) + span * 0.03, y, f"{v:+.3f}  ({rank[y]})", va="center", ha="left", color=TEXT,
-                    fontsize=10.5)
+            ax.annotate(f"{signed('{:+.3f}', v)} ({rank[y]})", (max(v, 0), y), xytext=(4, 0),
+                        textcoords="offset points", va="center", ha="left", color=TEXT, fontsize=10.5, bbox=CLEAR)
         ax.axvline(0, color=MUTED, lw=0.8)
-        ax.set_xlim(lo - span * 0.02, hi + span * 0.6)
-        ax.set_title(name, loc="left", color=TEXT, fontsize=12.5)
-        ax.set_xticks([])
-    axes[0, 0].set_yticks(range(len(AUDIT_MODELS)), [m for m, _ in AUDIT_MODELS], color=TEXT)
+        ax.set_title(textwrap.fill(name, 22), loc="left", color=TEXT, fontsize=12)
+        ax.set_xticks(ticks, [signed("{:.1f}", t) if t else "0" for t in ticks], fontsize=10.5)
+    axes[0, 0].set_xlim(lo - 0.03, hi + 0.42)
+    axes[0, 1].set_xlabel("Mean reward under each reward function", color=MUTED)
+    axes[0, 0].set_yticks(range(len(AUDIT_MODELS)), [m.replace(" (", "\n(") for m, _ in AUDIT_MODELS], color=TEXT,
+                          fontsize=12)
     axes[0, 0].invert_yaxis()
     save(fig, top, "reward_ranking.png")
 
@@ -749,14 +846,21 @@ def stage2b_timidity() -> None:
     fig, axes, top = frame("Under the calibrated reward, Gemma learned to answer \"not found\"",
                            "Gemma Stage 2b run, checked every 10 steps on 64 answerable validation questions (6 turns).\n"
                            "Step 0 is the distilled model the run started from.",
-                           "data/runs/stage2b_v3/metrics_steps_0_80.jsonl", size=(10, 4.4), grid=(1, 2))
+                           "data/runs/stage2b_v3/metrics_steps_0_80.jsonl", size=(9, 4.6), grid=(1, 2))
     for ax, ys, color, name, fmt, ylim in [
             (axes[0, 0], [p[1] for p in pts], ORANGE, "Answers \"not found\" when there is an answer",
              "{:.0f}%", (0, 50)),
             (axes[0, 1], [p[2] for p in pts], GRAY, "File F1", "{:.2f}", (0, 0.4))]:
         ax.plot(xs, ys, color=color, lw=2.2, marker="o", markersize=7, markeredgecolor="white", markeredgewidth=1.5)
         for i in (0, 1, len(xs) - 1):
-            ax.annotate(fmt.format(ys[i]), (xs[i], ys[i]), xytext=(0, 9), textcoords="offset points", ha="center",
+            # Above the point, except where the line leaves it upward: the step-0 "not found" rate (label to the
+            # right) and the F1 dip at step 10 (label below).
+            off, ha, va = (0, 9), "center", "bottom"
+            if i == 0 and color == ORANGE:
+                off, ha, va = (9, -2), "left", "center"
+            elif i == 1 and color == GRAY:
+                off, ha, va = (0, -10), "center", "top"
+            ax.annotate(fmt.format(ys[i]), (xs[i], ys[i]), xytext=off, textcoords="offset points", ha=ha, va=va,
                         color=TEXT, fontsize=11)
         ax.set_title(name, loc="left", color=TEXT, fontsize=12)
         ax.set_ylim(*ylim)
@@ -820,8 +924,8 @@ def partial_credit() -> None:
              "Share of the 2,530 test episodes that earn any reward: strict reward (stage3_simple) and with half\n"
              "credit for reading answer code (stage3_dense, the training reward). The strongest models gain 3-4.",
              "data/eval/*_pi_full_test*.jsonl rescored with both presets (src/mle_grep_env/replay.py)",
-             xlabel="Episodes with a reward above 0 (%)", fmt="{:+.1f} pts", ends=("strict", "partial credit"),
-             xmax=103)
+             xlabel="Episodes with a reward above 0 (%)", fmt="{:+.1f} pp", ends=("strict", "partial credit"),
+             xmax=103, dodge=False)
 
 
 def reward_example() -> None:
@@ -842,14 +946,15 @@ def reward_example() -> None:
     fig, ax, top = frame(f"One answer, scored: the reward is the mean of three parts ({total:.2f})",
                          "Trained model (step 90) on the LMCache question of the worked example, pi format.",
                          "results/k2_step90/paired_24x7.json, task LMCache__LMCache-5803; src/mle_grep_env/reward.py",
-                         size=(10, 3.5))
+                         size=(9, 3.9))
     for y, (_, v, why) in enumerate(parts):
         ax.barh(y, 1.0, color="#f3f3f3", height=0.6)
         ax.barh(y, v, color=BLUE, height=0.6)
         ax.text(v + 0.015, y, f"{v:.3f}", va="center", color=TEXT, fontsize=12, fontweight="bold")
         ax.text(1.03, y, why, va="center", color=MUTED, fontsize=10.5)
     ax.axvline(total, color=TEXT, lw=1.2, ls=(0, (3, 2)))
-    ax.text(total, -0.55, f"reward = mean of the three = {total:.2f}", ha="center", va="bottom", color=TEXT, fontsize=11)
+    ax.annotate(f"reward = mean of the three = {total:.2f}", (total, -0.55), xytext=(6, 0), textcoords="offset points",
+                ha="left", va="bottom", color=TEXT, fontsize=11)  # beside the dashed line, not across it
     ax.set_yticks(range(len(parts)), [n for n, _, _ in parts], color=TEXT)
     ax.invert_yaxis()
     ax.set_xlim(0, 2.15)
@@ -942,12 +1047,9 @@ def main() -> None:
     endings()
     capability()
     example_timeline()
-    breakdown("by_language", "per_language.png", "Every language with 50+ test questions improves",
-              lambda k: {"cpp": "C++", "c": "C", "yaml": "YAML"}.get(k, k.capitalize()))
-    breakdown("by_query_style", "per_style.png", "All six question styles improve; hand-offs gain most",
-              lambda k: k.removeprefix("query_"))
-    breakdown("by_harness", "per_harness.png", "Six of seven agent formats improve; hermes gets worse",
-              lambda k: k, min_n=1, suite="paired_24x7")
+    per_language()
+    per_style()
+    per_harness()
     gain_spread()
     metrics_overview()
     finish_by_turn()

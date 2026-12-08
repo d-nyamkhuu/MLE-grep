@@ -37,7 +37,7 @@ change.
 
 The model gets a question and a read-only copy of the repository. It can search (`grep`), list files (`glob`,
 `ls`) and open them (`read`) for up to 15 **turns** (one turn is one reply from the model, which can make several
-tool calls at once). Then it submits files and line ranges, or **abstains**: says the code isn't there. I graded
+tool calls at once; training used 8 to 12). Then it submits files and line ranges, or **abstains**: says the code isn't there. I graded
 each attempt against the answer key and trained the model to get better grades.
 
 ## One question: the untrained model wanders, the trained one goes to the right file
@@ -140,14 +140,14 @@ I compared the two models question by question. Even at the low end of my 95% er
 For a hand-off, the endings in the chart mean different things. A right file saves the large model its own
 search. "Not found" and running out of turns send it back to search itself, which wastes the small model's attempt
 but misleads no one. Naming only wrong files is the costly case, because the large model may follow them. On the
-2,530 test questions with 15 turns, training moved these from 63% / 19% / 18% (right / back to search / wrong) to
-72% / 8% / 21%.
+2,530 test questions with 15 turns, training moved these from 63% / 18% / 19% (right / wrong / back to search) to
+72% / 21% / 8%.
 
 I think much of the gain comes from this: the trained model stops searching and reports. With only 5 turns, the
 share of finished searches nearly doubles and the score rises from 0.14 to 0.25. The cost is more false
 "not found" answers: up from 1% to 4% of test questions with 15 turns, and from 2% to 11% with 5 turns.
 
-### It learned most of this in the first 10 steps
+### It improved early, then leveled off
 
 ![Two panels over training steps 0-120. Top: training reward per step, which rises within each curriculum phase and drops when harder questions are added. Bottom: validation score on 98 fixed questions, 0.162 before training, 0.256 at step 10, about 0.30 from step 50 on, and 0.311 at step 90, the released step.](docs/figures/training_curve.png)
 
@@ -190,7 +190,7 @@ any training it already beat every Gemma model I had trained:
 
 ![Average reward on the 2,530 test questions, all scored with the training reward: Gemma untrained 0.187, Gemma distilled + RL 0.225, Gemma RL full fine-tune 0.267, K2 untrained 0.343, K2 trained 0.407.](docs/figures/model_switch.png)
 
-**The K2 run broke after 10 steps.** To go faster I had turned off the KL penalty and raised the learning rate, and
+**The K2 run broke around step 15.** To go faster I had turned off the KL penalty and raised the learning rate, and
 the sampler used an 8-bit (fp8) cache. Around step 15 the model started writing gibberish in its reasoning, then
 invented tool names, and by steps 22-26 a fifth to a third of its attempts never answered. Part of the problem was
 numerical: the program that samples answers and the program that trains compute slightly different probabilities for
@@ -216,6 +216,10 @@ the details, and [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md) logs e
 
 ![Mean reward of six models under three rewards. The first calibrated settings put gpt-6.2-sol, the strongest searcher, last; the softened version put it fourth; the final reward ranks all six from strongest to weakest.](docs/figures/reward_ranking.png)
 
+*The same saved test transcripts scored three ways: the commercial models with 5 turns, the Gemma models with 15.
+The final panel uses the strict `stage3_simple` reward, so its numbers sit below the `stage3_dense` scores on the
+rest of this page (for example `gpt-6-luna` 0.51 with 15 turns).*
+
 ## What it still gets wrong
 
 - **It is well behind a commercial model.** On the same 2,530 questions with 15 turns, `gpt-6-luna` scored 0.51 against
@@ -224,7 +228,7 @@ the details, and [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md) logs e
   lines poorly.
 - **It still names wrong files with confidence.** In 20.6% of test questions it confidently named only files that
   earned no credit, slightly more than before training (18.5%). In a hand-off this is the expensive failure: the
-  large model has to notice and search again. In 3.8% it ran out of turns, and in 11.3% at least one of its tool
+  large model has to notice and search again. In 3.9% it ran out of turns, and in 11.3% at least one of its tool
   calls was malformed.
 - **One agent format got worse.** On a 24-question sample run in each of the 7 formats, six improve but the
   `hermes` format drops from 0.42 to 0.37. The sample is small, and I haven't found the cause.
@@ -287,7 +291,7 @@ Summary of the reported run (`IFM/K2-Horizon-3.7B` + LoRA r=64, step 90, all 2,5
 |---|---:|---:|---:|---:|---:|
 | K2-Horizon-3.7B | 0.343 | 0.411 | 0.186 | 82.1% | 88.3% |
 | + MLE-grep RL, step 90 | **0.407** | **0.480** | **0.238** | **96.1%** | 88.7% |
-| Difference, 95% CI | +0.065 [+0.053, +0.076] | +0.069 | +0.052 | | +0.3 pp (p = 0.73) |
+| Difference, 95% CI | +0.065 [+0.053, +0.076] | +0.069 | +0.052 | +14.0 pp | +0.3 pp (p = 0.73) |
 
 ### Install
 
@@ -352,36 +356,46 @@ uv run scripts/clone_repos.py
 source .venv-gpu/bin/activate
 python scripts/train.py smoke               # one short step to check the setup
 python scripts/train.py train               # 90 steps; resumes automatically
-python scripts/merge_lora.py --steps checkpoints/k2-horizon-3p7b-lora64-stage3/global_step_90 --output-dir models/step90
+python scripts/merge_lora.py --output-dir models/step90 \
+    --steps checkpoints/k2-horizon-3p7b-lora64-stage3/global_step_90
 python scripts/evaluate.py IFM/K2-Horizon-3.7B k2_base
 python scripts/evaluate.py models/step90 k2_step90
 python scripts/report.py --base results/k2_base --model results/k2_step90
 ```
 
-To skip training, merge the published adapter into a standalone model as its model card shows, then run
-`python scripts/evaluate.py <merged model dir> k2_step90`. `scripts/tools/export_lora_adapter.py` exports a PEFT adapter
-like it from your own training checkpoint.
+To skip training, merge the published adapter into a standalone model as its model card shows, then evaluate it:
 
-The figures in this page and in the report are drawn from the published results and pipeline files by
-`uv run --with matplotlib --with pyarrow scripts/tools/make_figures.py`. The two training-curve figures need the
-run's own metrics in `data/runs/stage3_k2_horizon`, which are not published, so they are skipped without them.
+```bash
+python scripts/evaluate.py <merged model dir> k2_step90
+```
+
+`scripts/tools/export_lora_adapter.py` exports a PEFT adapter like it from your own training checkpoint.
+
+The figures in this page and in the report are drawn from the published results and pipeline files:
+
+```bash
+uv run --with matplotlib --with pyarrow scripts/tools/make_figures.py
+```
+
+The two training-curve figures need the run's own metrics in `data/runs/stage3_k2_horizon`, which are not
+published, so they are skipped without them.
 
 ### Data layout
 
-```
-data/repos/                      bare git clones (clone_repos.py)
-data/dataset/{train,validation,test}.parquet    the MLE-grep dataset (build_dataset.py, or download)
-data/rollouts/teacher_train.jsonl               teacher rollouts on training tasks (rollouts.py)
-data/rollouts/reference_train.jsonl             reference-model submissions (rollouts.py)
-data/rollouts/teacher_validation.jsonl          teacher rollouts on the validation split
-data/denoised/{audit.jsonl,train.parquet,drop_ids.json}    label audit and its result (denoise.py)
-data/tiers.jsonl                 difficulty tier per training task (difficulty_tiers.py)
-data/unanswerable/*.jsonl        unanswerable and partial-answer tasks (scripts/data/)
-data/eval/{val_100.parquet,unans_64.jsonl,partial_18.jsonl}    validation subset and test sets
-data/rl/{train,val}.parquet      veRL inputs (build_rl_dataset.py)
-checkpoints/<experiment>/        training checkpoints and rollout logs (train.py)
-results/<tag>/                   evaluation outputs (evaluate.py)
-```
+| Path | Holds | Written by |
+|---|---|---|
+| `data/repos/` | bare git clones | `clone_repos.py` |
+| `data/dataset/{train,validation,test}.parquet` | the MLE-grep dataset | `build_dataset.py`, or download |
+| `data/rollouts/teacher_train.jsonl` | teacher rollouts on training tasks | `rollouts.py` |
+| `data/rollouts/reference_train.jsonl` | reference-model submissions | `rollouts.py` |
+| `data/rollouts/teacher_validation.jsonl` | teacher rollouts on the validation split | `rollouts.py` |
+| `data/denoised/` | label audit and its result: `audit.jsonl`, `train.parquet`, `drop_ids.json` | `denoise.py` |
+| `data/tiers.jsonl` | difficulty tier per training task | `difficulty_tiers.py` |
+| `data/unanswerable/*.jsonl` | unanswerable and partial-answer tasks | `scripts/data/` |
+| `data/eval/` | validation subset and test sets: `val_100.parquet`, `unans_64.jsonl`, `partial_18.jsonl` | `scripts/data/` |
+| `data/rl/{train,val}.parquet` | veRL inputs | `build_rl_dataset.py` |
+| `checkpoints/<experiment>/` | training checkpoints and rollout logs | `train.py` |
+| `results/<tag>/` | evaluation outputs | `evaluate.py` |
 
 ### Changing the setup
 

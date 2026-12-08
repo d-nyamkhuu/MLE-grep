@@ -110,9 +110,10 @@ def main() -> None:
     base, model = load(args.base, "pi_full_test_t15"), load(args.model, "pi_full_test_t15")
     if base and model:
         out.append("## Held-out test set (`pi_full_test_t15`)\n")
-        header = ["Model", "n", "stage3_dense R", "stage3_simple R", "f1_file", "f1_line", "gt_read", "Submit",
-                  "Abstain", "Malformed/ep", "Turns (calls/turn)"]
-        out.append(table(header, [main_metrics_row(b_name, base), main_metrics_row(m_name, model)]))
+        metrics = ["n", "stage3_dense R", "stage3_simple R", "f1_file", "f1_line", "gt_read", "Submit", "Abstain",
+                   "Malformed/ep", "Turns (calls/turn)"]
+        rb, rm = main_metrics_row(b_name, base), main_metrics_row(m_name, model)
+        out.append(table(["Metric", b_name, m_name], [[k, rb[i + 1], rm[i + 1]] for i, k in enumerate(metrics)]))
         out.append(f"\nPaired difference {m_name} - {b_name} (95% bootstrap CI | win/loss/tie):\n")
         out.append(table(["Metric", "Delta [95% CI]", "W/L/T"],
                          [[k, *paired_delta(base, model, k)] for k in ("dense", "simple", "f1_file", "f1_line")]))
