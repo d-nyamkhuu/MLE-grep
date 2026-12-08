@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Evaluate a model on a special held-out set: data/eval/unans_64.jsonl (L1-L4 unanswerable, the model should
-abstain) or data/eval/partial_18.jsonl (L5 compound partial). Used by scripts/evaluate.sh."""
+abstain) or data/eval/partial_18.jsonl (L5 compound partial). Used by scripts/evaluate.py."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """Re-score saved eval records under a Stage 3 reward preset without re-running the episodes.
 
-Eval records (`python -m mle_grep_env.cli eval` JSONL) store each episode's metrics. `stage3_total` turns those metrics into the
+Eval records (`scripts/eval/agent_eval.py` JSONL) store each episode's metrics. `stage3_total` turns those metrics into the
 Stage 3 reward exactly as the env does online, so records from runs scored with another preset (for example
 teacher rollouts) can be compared on the same reward.
 """

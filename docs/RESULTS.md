@@ -133,10 +133,10 @@ The config file reproduces the steps 71-90 settings for the whole run. Other kno
   reference submissions name dotfiles such as `.appveyor.yml`. The environment that recorded them stripped the
   leading dot, while the current one keeps it, so those submissions now score lower and 7 of the 8 change tier.
   `build_rl_dataset.py` reads the frozen `data/tiers.jsonl`, so the training set is unchanged.
-- **Evaluation.** `scripts/evaluate.sh` uses the reported sampling settings, parsers and suites, and the SGLang
+- **Evaluation.** `scripts/evaluate.py` uses the reported sampling settings, parsers and suites, and the SGLang
   server settings that finished the step-90 full test: its last 724 episodes (from 1,806 of 2,530) ran with them
   after the previous server configuration ran out of host memory. The other reported runs, including the base
   model's, used earlier server settings (fa4 attention, 64-96 concurrent episodes). These numbers have not been
-  rerun with `evaluate.sh`; expect a rerun to give different numbers.
-- **Training.** With the differences above, a rerun of `scripts/train.sh` is a rerun of the recipe, not a
+  rerun with `evaluate.py`; expect a rerun to give different numbers.
+- **Training.** With the differences above, a rerun of `scripts/train.py` is a rerun of the recipe, not a
   replay of the reported run.

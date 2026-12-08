@@ -5,7 +5,7 @@
 # These are the settings the reported run used for steps 71-90. Its earlier steps differed (see RESULTS.md);
 # this file is the clean recipe, not a step-by-step replay.
 #
-# Run it with scripts/train.sh. Paths opened inside Ray workers are anchored at the launch directory with
+# Run it with scripts/train.py. Paths opened inside Ray workers are anchored at the launch directory with
 # ${hydra:runtime.cwd}. Tuned for 1x 96 GB GPU (RTX PRO 6000 Blackwell); on smaller GPUs lower
 # rollout.gpu_memory_utilization, max_num_seqs, mle_grep.max_concurrent_episodes_per_worker and
 # ppo_max_token_len_per_gpu, and switch rollout.engine_kwargs.sglang.attention_backend.
@@ -31,7 +31,7 @@ mle_grep:
   tool_call_parser: k2_horizon
   reasoning_parser: k2_horizon
   stop_tokens: ["<|ifm|im_end|>"]
-  repos_dir: ${hydra:runtime.cwd}/data/repos  # bare clones from scripts/clone_repos.sh
+  repos_dir: ${hydra:runtime.cwd}/data/repos  # bare clones from scripts/clone_repos.py
   checkout_dir: /dev/shm/mle_grep_pool  # per-commit checkouts; tmpfs keeps tool calls fast
   max_checkouts: 128
   max_turn_tokens: 3072  # generation cap per assistant turn

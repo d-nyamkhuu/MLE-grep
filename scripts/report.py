@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare a trained model with its base model on their evaluate.sh results, as Markdown tables.
+"""Compare a trained model with its base model on their evaluate.py results, as Markdown tables.
 
     python scripts/report.py --base results/k2_base --model results/k2_step90 > results/report.md
 
@@ -100,8 +100,8 @@ def main_metrics_row(label: str, s: Suite) -> list[str]:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    p.add_argument("--base", type=Path, required=True, help="evaluate.sh results directory of the base model")
-    p.add_argument("--model", type=Path, required=True, help="evaluate.sh results directory of the trained model")
+    p.add_argument("--base", type=Path, required=True, help="evaluate.py results directory of the base model")
+    p.add_argument("--model", type=Path, required=True, help="evaluate.py results directory of the trained model")
     args = p.parse_args()
     b_name, m_name = args.base.name, args.model.name
     out: list[str] = [f"# {m_name} vs {b_name}\n"]

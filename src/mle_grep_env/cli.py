@@ -29,7 +29,7 @@ from mle_grep_env.utils import (
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="python -m mle_grep_env.cli",
+        prog="mle_grep_env.cli",
         description="Inspect MLE-grep RL batches and run multi-turn code-localization evaluations across harness profiles.",
     )
     sub = parser.add_subparsers(dest="command", required=True)

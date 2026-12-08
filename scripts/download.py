@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Download the dataset and the frozen pipeline outputs from the Hugging Face Hub.
 
-build_dataset.sh, rollouts.py, denoise.py and the unanswerable-task generators call LLMs, so rerunning them gives different files. The files the reported run used are published, so
+build_dataset.py, rollouts.py, denoise.py and the unanswerable-task generators call LLMs, so rerunning them gives different files. The files the reported run used are published, so
 any step can start from them. Each group lands where the scripts expect it (see README, "Data layout"):
 
-    dataset   data/dataset/{train,validation,test}.parquet             the MLE-grep dataset (build_dataset.sh)
+    dataset   data/dataset/{train,validation,test}.parquet             the MLE-grep dataset (build_dataset.py)
     pipeline  data/rollouts, data/denoised, data/tiers.jsonl,          inputs and outputs of rollouts.py to build_rl_dataset.py, val and test
               data/unanswerable, data/eval, data/rl                    sets
-    results   results/k2_base, results/k2_step90                       the reported evaluate.sh outputs
+    results   results/k2_base, results/k2_step90                       the reported evaluate.py outputs
 
     python scripts/download.py                      # dataset + pipeline
     python scripts/download.py --groups results     # to rerun report.py on the reported evals

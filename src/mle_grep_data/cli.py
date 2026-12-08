@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     build_opts.add_argument("--output-dir", type=Path, default=None)
 
     parser = argparse.ArgumentParser(
-        prog="python -m mle_grep_data.cli",
+        prog="mle_grep_data.cli",
         description="Clone ML/AI repos as bare clones, collect GitHub Issues/PRs via gh CLI, and build RL localization JSONL datasets.",
     )
     sub = parser.add_subparsers(dest="command", required=True)

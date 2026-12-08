@@ -244,7 +244,7 @@ the details, and [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md) logs e
   checked them.
 - **The evaluation setup changed mid-run.** The trained model's full test finished on different server settings
   after the first ones ran out of memory, and none of the numbers above has been rerun with the published
-  `scripts/evaluate.sh`. Expect a rerun to give somewhat different numbers.
+  `scripts/evaluate.py`. Expect a rerun to give somewhat different numbers.
 
 ## Try it yourself
 
@@ -299,33 +299,33 @@ git and [ripgrep](https://github.com/BurntSushi/ripgrep). This installs their de
 uv sync --extra eval --extra dev
 ```
 
-`train.sh`, `merge_lora.py` and `evaluate.sh` need one NVIDIA GPU (the reported run used a 96 GB RTX PRO 6000
+`train.py`, `merge_lora.py` and `evaluate.py` need one NVIDIA GPU (the reported run used a 96 GB RTX PRO 6000
 Blackwell) and a CUDA 13 driver. This creates `.venv-gpu` with the reported run's pins (torch 2.14.1, SGLang
 0.5.23, veRL 0.9.1) and patches veRL:
 
 ```bash
-scripts/setup_gpu_env.sh
+python3 scripts/setup_gpu_env.py
 ```
 
 ### Pipeline
 
 The scripts below run in this order. Each reads the files the one before it wrote under `data/` and can be rerun
-on its own. `build_dataset.sh`, `rollouts.py`, `denoise.py` and the unanswerable-task generators call LLMs, so their
+on its own. `build_dataset.py`, `rollouts.py`, `denoise.py` and the unanswerable-task generators call LLMs, so their
 outputs change from run to run. The files the reported run used are published, and `download.py` puts them where
 every script expects them, so you can start anywhere.
 
 | Script | Does | Needs |
 |---|---|---|
 | `download.py` | Download the dataset, the frozen outputs of `rollouts.py` to `build_rl_dataset.py` and the reported eval results | |
-| `clone_repos.sh` | Bare clones of the repositories in `configs/data/repos.yaml` into `data/repos/` | ~12 GB disk |
-| `build_dataset.sh` | Rebuild the dataset from GitHub: PRs, ground-truth spans, query paraphrases, splits | `gh` CLI, LLM |
+| `clone_repos.py` | Bare clones of the repositories in `configs/data/repos.yaml` into `data/repos/` | ~12 GB disk |
+| `build_dataset.py` | Rebuild the dataset from GitHub: PRs, ground-truth spans, query paraphrases, splits | `gh` CLI, LLM |
 | `rollouts.py` | Roll out a teacher model on the training tasks, then a reference model | LLM |
 | `denoise.py` | Audit ground-truth labels against the teacher's rollouts; drop or repair noisy tasks | LLM |
 | `difficulty_tiers.py` | Easy / medium / hard tier per task from the reference model's score | |
 | `build_rl_dataset.py` | Training and validation Parquet for veRL, with unanswerable tasks mixed in | |
-| `train.sh` | RL training | GPU |
+| `train.py` | RL training | GPU |
 | `merge_lora.py` | Merge a LoRA checkpoint into a standalone model | GPU env (torch) |
-| `evaluate.sh` | Serve a model with SGLang and run all evaluation suites | GPU |
+| `evaluate.py` | Serve a model with SGLang and run all evaluation suites | GPU |
 | `report.py` | Compare a trained model with its base model: tables, paired bootstrap CIs, McNemar tests | |
 
 Each script lists its options with `--help` and explains itself in its header. The scripts that call LLMs use any
@@ -340,8 +340,7 @@ Inputs that come from separate scripts in `scripts/data/`:
   chains, and questions where one of two asked-for features exists). The `*_test.jsonl` files feed
   `data/eval/unans_64.jsonl` and `partial_18.jsonl`.
 - `data/eval/val_100.parquet`: the validation subset used during training (`build_val_100.py`), chosen with the
-  teacher's validation rollouts (`python -m mle_grep_env.cli eval` on the validation split, `pi` harness, 5 turns,
-  with `PYTHONPATH=src`).
+  teacher's validation rollouts (`scripts/eval/agent_eval.py` on the validation split, `pi` harness, 5 turns).
 
 ### Common runs
 
@@ -349,18 +348,18 @@ Train and evaluate from the published data:
 
 ```bash
 uv run scripts/download.py                  # dataset + the frozen LLM outputs
-scripts/clone_repos.sh
+uv run scripts/clone_repos.py
 source .venv-gpu/bin/activate
-scripts/train.sh smoke                      # one short step to check the setup
-scripts/train.sh train                      # 90 steps; resumes automatically
+python scripts/train.py smoke               # one short step to check the setup
+python scripts/train.py train               # 90 steps; resumes automatically
 python scripts/merge_lora.py --steps checkpoints/k2-horizon-3p7b-lora64-stage3/global_step_90 --output-dir models/step90
-scripts/evaluate.sh IFM/K2-Horizon-3.7B k2_base
-scripts/evaluate.sh models/step90 k2_step90
+python scripts/evaluate.py IFM/K2-Horizon-3.7B k2_base
+python scripts/evaluate.py models/step90 k2_step90
 python scripts/report.py --base results/k2_base --model results/k2_step90
 ```
 
 To skip training, merge the published adapter into a standalone model as its model card shows, then run
-`scripts/evaluate.sh <merged model dir> k2_step90`. `scripts/tools/export_lora_adapter.py` exports a PEFT adapter
+`python scripts/evaluate.py <merged model dir> k2_step90`. `scripts/tools/export_lora_adapter.py` exports a PEFT adapter
 like it from your own training checkpoint.
 
 The figures in this page and in the report are drawn from the published results and pipeline files by
@@ -370,8 +369,8 @@ run's own metrics in `data/runs/stage3_k2_horizon`, which are not published, so 
 ### Data layout
 
 ```
-data/repos/                      bare git clones (clone_repos.sh)
-data/dataset/{train,validation,test}.parquet    the MLE-grep dataset (build_dataset.sh, or download)
+data/repos/                      bare git clones (clone_repos.py)
+data/dataset/{train,validation,test}.parquet    the MLE-grep dataset (build_dataset.py, or download)
 data/rollouts/teacher_train.jsonl               teacher rollouts on training tasks (rollouts.py)
 data/rollouts/reference_train.jsonl             reference-model submissions (rollouts.py)
 data/rollouts/teacher_validation.jsonl          teacher rollouts on the validation split
@@ -380,17 +379,17 @@ data/tiers.jsonl                 difficulty tier per training task (difficulty_t
 data/unanswerable/*.jsonl        unanswerable and partial-answer tasks (scripts/data/)
 data/eval/{val_100.parquet,unans_64.jsonl,partial_18.jsonl}    validation subset and test sets
 data/rl/{train,val}.parquet      veRL inputs (build_rl_dataset.py)
-checkpoints/<experiment>/        training checkpoints and rollout logs (train.sh)
-results/<tag>/                   evaluation outputs (evaluate.sh)
+checkpoints/<experiment>/        training checkpoints and rollout logs (train.py)
+results/<tag>/                   evaluation outputs (evaluate.py)
 ```
 
 ### Changing the setup
 
-- **Your own repositories.** Add them to `configs/data/repos.yaml` and run the scripts from `clone_repos.sh` to
+- **Your own repositories.** Add them to `configs/data/repos.yaml` and run the scripts from `clone_repos.py` to
   `build_rl_dataset.py`. `test_repos` in the same file lists the repositories held out for testing.
 - **Another model.** Copy `configs/train/k2_horizon_3p7b_lora64.yaml` and change the model path, LoRA target
   modules, chat template and the `mle_grep` parser names. Any model SGLang has tool-call and reasoning parsers for
-  works. Run it with `CONFIG=<copy name> scripts/train.sh`. The config header lists the hardware settings
+  works. Run it with `python scripts/train.py train --config <copy name>`. The config header lists the hardware settings
   to scale down for smaller GPUs.
 - **Another curriculum.** Edit `trainer.v1.sampler.sampler_kwargs.curriculum` in the config: `tiers` sets the
   difficulty thresholds (read by `difficulty_tiers.py`), `phases` the tier mix per step range (read by the trainer).

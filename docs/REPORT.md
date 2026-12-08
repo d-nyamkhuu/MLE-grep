@@ -88,7 +88,7 @@ answer files and 3.88 answer spans on average (`data/processed/stats.json`).
 ## 3. The dataset
 
 The dataset is published as [`nyamkhuu/MLE-grep`](https://huggingface.co/datasets/nyamkhuu/MLE-grep). This section
-follows the pipeline in `src/mle_grep_data/` and `scripts/build_dataset.sh` to `scripts/build_rl_dataset.py`.
+follows the pipeline in `src/mle_grep_data/` and `scripts/build_dataset.py` to `scripts/build_rl_dataset.py`.
 
 ![Bar chart of task counts at each pipeline stage: 41,693 merged PRs collected, 18,295 kept, split into 14,990 train, 775 validation and 2,530 test, then 7,209 attempted by the teacher, 6,674 with an answer file found, 3,017 tiered after the audit, and 3,437 in the RL training set with unanswerable tasks added.](figures/dataset_funnel.png)
 
@@ -382,7 +382,7 @@ change. Rerunning the config reproduces the recipe, not the run.
 
 ## 7. Evaluation protocol
 
-`scripts/evaluate.sh` serves a model with SGLang and runs the suites below. Both models were evaluated with the same
+`scripts/evaluate.py` serves a model with SGLang and runs the suites below. Both models were evaluated with the same
 settings: T 0.6, top-p 0.95, reasoning effort `medium`, at most 3,072 tokens per turn, no hints, and the
 `stage3_dense` reward.
 
@@ -642,7 +642,7 @@ scored 0 in 5 of the 8, but beat step 90 in `opencode` (0.52 against 0.41).
   (§6). We have no estimate of run-to-run variance.
 - **Evaluation conditions were not identical.** The step-90 full test finished its last 724 episodes on different
   SGLang server settings, after the first configuration ran out of host memory. The base model's runs used earlier
-  settings. None of the published numbers has been rerun with the committed `scripts/evaluate.sh`.
+  settings. None of the published numbers has been rerun with the committed `scripts/evaluate.py`.
 - **Unpinned packages and model revision.** flashinfer, ray, transformers, torchao, peft and accelerate were not
   pinned, and neither was the base-model revision. The base weights in the step-90 checkpoint match revision
   `364e884e`.

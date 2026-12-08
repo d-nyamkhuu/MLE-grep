@@ -4,7 +4,7 @@
     uv run scripts/download.py --groups dataset pipeline results
     uv run --with matplotlib --with pyarrow scripts/tools/make_figures.py
 
-`data/processed/stats.json` (the dataset funnel) is written by scripts/build_dataset.sh; that figure is skipped without it. The training
+`data/processed/stats.json` (the dataset funnel) is written by scripts/build_dataset.py; that figure is skipped without it. The training
 curves read the run's own metrics from `data/runs/stage3_k2_horizon` (not published) and are skipped without them.
 Figures go to docs/figures/. Colors: gray is the base model or context, blue the trained model, orange a
 regression or a false "not found".
@@ -288,7 +288,7 @@ def funnel() -> None:
         ("RL training set (+420 unanswerable)", rl, BLUE),
     ]
     fig, ax, top = frame("From 41,693 pull requests to 3,437 training tasks",
-                         "Each bar is a stage of the data pipeline, from build_dataset.sh to build_rl_dataset.py.",
+                         "Each bar is a stage of the data pipeline, from build_dataset.py to build_rl_dataset.py.",
                          "data/processed/stats.json, data/dataset, data/rollouts, data/tiers.jsonl, data/rl",
                          size=(9, 5.4))
     for y, (label, n, color) in enumerate(rows):
