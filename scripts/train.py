@@ -9,7 +9,7 @@
 is configs/train/k2_horizon_3p7b_lora64.yaml; to train a copy of it, pass `--config <copy name without .yaml>`.
 Extra arguments are Hydra overrides.
 
-Needs the GPU environment (scripts/setup_gpu_env.py), data/rl/{train,val}.parquet (build_rl_dataset.py) and the
+Needs the GPU environment (scripts/setup_gpu_env.sh), data/rl/{train,val}.parquet (build_rl_dataset.py) and the
 bare clones in data/repos (clone_repos.py). Run from anywhere; paths resolve against the repository root.
 """
 

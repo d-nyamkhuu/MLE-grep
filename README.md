@@ -304,7 +304,7 @@ Blackwell) and a CUDA 13 driver. This creates `.venv-gpu` with the reported run'
 0.5.23, veRL 0.9.1) and patches veRL:
 
 ```bash
-python3 scripts/setup_gpu_env.py
+scripts/setup_gpu_env.sh
 ```
 
 ### Pipeline

@@ -15,7 +15,7 @@ results/<TAG>/. Suites:
     capability        general capability retention: GSM8K, MMLU, HumanEval, IFEval (1,164 prompts, T=0)
 
 Reruns skip finished suites and resume unfinished ones (agentic suites resume per episode). Needs the GPU environment
-(scripts/setup_gpu_env.py), data/dataset/test.parquet, data/eval/{unans_64,partial_18}.jsonl and the bare clones in
+(scripts/setup_gpu_env.sh), data/dataset/test.parquet, data/eval/{unans_64,partial_18}.jsonl and the bare clones in
 data/repos. Summarize with scripts/report.py.
 """
 
