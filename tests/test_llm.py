@@ -1,4 +1,4 @@
-"""`gh_grep_env.llm` sends the request body OpenAI-compatible servers (sglang, vLLM) expect."""
+"""`mle_grep_env.llm` sends the request body OpenAI-compatible servers (sglang, vLLM) expect."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from gh_grep_env.llm import chat, make_client
+from mle_grep_env.llm import chat, make_client
 
 
 def test_chat_request_body_and_reply_fields():

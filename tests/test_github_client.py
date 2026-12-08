@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 from typing import Any
 
-from gh_grep_data.config import RepoConfig
-from gh_grep_data.github_client import GitHubCLICollector, build_linked_search_query
+from mle_grep_data.config import RepoConfig
+from mle_grep_data.github_client import GitHubCLICollector, build_linked_search_query
 
 
 def _make_pr_node(num: int, linked: bool) -> dict[str, Any]:

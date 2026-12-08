@@ -19,12 +19,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-from gh_grep_env.utils import load_jsonl
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # run without installing
+from mle_grep_env.utils import load_jsonl
 
 _STEP_FILE_RE = re.compile(r"^(?:step_)?(\d+)\.jsonl$")
 _MAX_FILES_MARKER = "exceeds max 6 unique files"

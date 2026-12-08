@@ -1,6 +1,6 @@
 """Tests for 1-hop intra-repo import resolution."""
 
-from gh_grep_data.imports import resolve_neutral_files
+from mle_grep_data.imports import resolve_neutral_files
 
 
 def test_resolve_python_and_cpp_neutral_files():

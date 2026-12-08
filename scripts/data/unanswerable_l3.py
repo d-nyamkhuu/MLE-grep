@@ -25,6 +25,7 @@ import json
 import random
 import re
 import subprocess
+import sys
 import threading
 import time
 from collections import Counter, defaultdict
@@ -35,9 +36,10 @@ from typing import Any
 import pyarrow.parquet as pq
 from openai import OpenAI
 
-from gh_grep_env.checkout_pool import CheckoutPool
-from gh_grep_env.llm import chat, make_client
-from gh_grep_env.utils import extract_json_object
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # run without installing
+from mle_grep_env.checkout_pool import CheckoutPool
+from mle_grep_env.llm import chat, make_client
+from mle_grep_env.utils import extract_json_object
 
 MODEL = "gpt-6.2-sol"
 

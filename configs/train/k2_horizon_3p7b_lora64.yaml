@@ -5,7 +5,7 @@
 # These are the settings the reported run used for steps 71-90. Its earlier steps differed (see RESULTS.md);
 # this file is the clean recipe, not a step-by-step replay.
 #
-# Run it with scripts/07_train.sh. Paths opened inside Ray workers are anchored at the launch directory with
+# Run it with scripts/train.sh. Paths opened inside Ray workers are anchored at the launch directory with
 # ${hydra:runtime.cwd}. Tuned for 1x 96 GB GPU (RTX PRO 6000 Blackwell); on smaller GPUs lower
 # rollout.gpu_memory_utilization, max_num_seqs, mle_grep.max_concurrent_episodes_per_worker and
 # ppo_max_token_len_per_gpu, and switch rollout.engine_kwargs.sglang.attention_backend.
@@ -27,11 +27,11 @@ defaults:
 
 # MLE-grep environment, read by MLEgrepAgentLoop on every rollout worker.
 mle_grep:
-  reward_preset: stage3_dense  # stage3_dense | stage3_simple (see gh_grep_env/reward.py)
+  reward_preset: stage3_dense  # stage3_dense | stage3_simple (see mle_grep_env/reward.py)
   tool_call_parser: k2_horizon
   reasoning_parser: k2_horizon
   stop_tokens: ["<|ifm|im_end|>"]
-  repos_dir: ${hydra:runtime.cwd}/data/repos  # bare clones from step 1
+  repos_dir: ${hydra:runtime.cwd}/data/repos  # bare clones from scripts/clone_repos.sh
   checkout_dir: /dev/shm/mle_grep_pool  # per-commit checkouts; tmpfs keeps tool calls fast
   max_checkouts: 128
   max_turn_tokens: 3072  # generation cap per assistant turn
@@ -178,7 +178,7 @@ actor_rollout_ref:
       param_offload: false
 
 custom_reward_function:
-  path: ${hydra:runtime.cwd}/src/gh_grep_env/integrations/verl_adapter.py
+  path: ${hydra:runtime.cwd}/src/mle_grep_env/integrations/verl_adapter.py
   name: compute_score
 
 trainer:
@@ -198,8 +198,8 @@ trainer:
         ema_alpha: 0.35
         initial_overshoot_cap: 1.65
         # Difficulty curriculum. `tiers` is read by the data steps: each answerable task gets a tier from a
-        # reference model's span score (scripts/05_difficulty_tiers.py), written as `curriculum_tier` by
-        # scripts/06_build_rl_dataset.py. `phases` is read by the trainer's sampler: tier weights per step range.
+        # reference model's span score (scripts/difficulty_tiers.py), written as `curriculum_tier` by
+        # scripts/build_rl_dataset.py. `phases` is read by the trainer's sampler: tier weights per step range.
         curriculum:
           enable: true
           seed: 2026
@@ -234,6 +234,7 @@ ray_kwargs:
   ray_init:
     runtime_env:
       env_vars:
+        PYTHONPATH: ${hydra:runtime.cwd}/src  # workers import mle_grep_env from src/, which is not installed
         # Read by the K2 kernels installed by scripts/tools/patch_verl.py.
         MLE_GREP_K2_GRAD_CKPT_MODE: every9  # checkpoint every 9th decoder layer
         MLE_GREP_K2_COMPILE: "1"

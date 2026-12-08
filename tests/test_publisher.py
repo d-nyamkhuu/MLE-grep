@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pyarrow.parquet as pq
 
-from gh_grep_data.publisher import export_huggingface_bundle
+from mle_grep_data.publisher import export_huggingface_bundle
 
 
 def _make_row(repo: str, num: int, lang: str = "python") -> dict:

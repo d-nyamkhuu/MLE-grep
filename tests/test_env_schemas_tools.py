@@ -2,8 +2,8 @@
 
 from pathlib import Path
 
-from gh_grep_env.tool_schemas import PROFILES, get_profile
-from gh_grep_env.tools import ReadOnlyToolExecutor
+from mle_grep_env.tool_schemas import PROFILES, get_profile
+from mle_grep_env.tools import ReadOnlyToolExecutor
 
 
 def test_all_four_harness_profiles_normalize_correctly():

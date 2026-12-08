@@ -13,18 +13,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import yaml
 
-from gh_grep_env.integrations.dapo_curriculum import (
+from mle_grep_env.integrations.dapo_curriculum import (
     CurriculumBatchSampler,
     CurriculumIndexSampler,
     parse_curriculum_phases,
 )
-from gh_grep_env.integrations.verl_dapo_trainer import (
+from mle_grep_env.integrations.verl_dapo_trainer import (
     compute_initial_dispatch_count,
     compute_smart_refill_count,
 )
-from gh_grep_env.replay import parse_episode_record, score_episode
-from gh_grep_env.reward import RewardConfig, compute_reward
-from gh_grep_env.tools import ReadSpan
+from mle_grep_env.replay import parse_episode_record, score_episode
+from mle_grep_env.reward import RewardConfig, compute_reward
+from mle_grep_env.tools import ReadSpan
 from scripts.tools.analyze_rollouts import analyze_step_rows
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -214,7 +214,7 @@ def test_curriculum_index_sampler_and_smart_dapo_refill_math():
 def test_configure_v1_bypass_mode_wiring_and_guards():
     import pytest
 
-    from gh_grep_env.integrations.verl_dapo_trainer import configure_v1_bypass_mode
+    from mle_grep_env.integrations.verl_dapo_trainer import configure_v1_bypass_mode
 
     def _base_cfg(**overrides):
         cfg = {

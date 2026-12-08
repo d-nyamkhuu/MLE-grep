@@ -1,7 +1,7 @@
 """Tests for unified diff parsing and target file filtering."""
 
-from gh_grep_data.config import FilterConfig
-from gh_grep_data.diff_parser import filter_patch, is_non_target_file, parse_unified_diff
+from mle_grep_data.config import FilterConfig
+from mle_grep_data.diff_parser import filter_patch, is_non_target_file, parse_unified_diff
 
 
 def test_is_non_target_file():

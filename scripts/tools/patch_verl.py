@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Idempotent patcher for verl 0.9.1, applied once after installing it (scripts/setup_gpu_env.sh runs it):
 
     python scripts/tools/patch_verl.py

@@ -2,7 +2,7 @@
 
 import pytest
 
-from gh_grep_env.reward import RewardConfig, compute_reward
+from mle_grep_env.reward import RewardConfig, compute_reward
 
 METRICS = RewardConfig.teacher_mode()  # no read clipping, total = span_score
 

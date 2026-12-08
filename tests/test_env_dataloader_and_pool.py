@@ -6,9 +6,9 @@ import json
 import subprocess
 from pathlib import Path
 
-from gh_grep_env.checkout_pool import CheckoutPool
-from gh_grep_env.dataloader import DataLoaderConfig, GroupedBatchSampler, MLEgrepDataset
-from gh_grep_env.env import MLEgrepEnv
+from mle_grep_env.checkout_pool import CheckoutPool
+from mle_grep_env.dataloader import DataLoaderConfig, GroupedBatchSampler, MLEgrepDataset
+from mle_grep_env.env import MLEgrepEnv
 
 
 def _git(args: list[str], cwd: Path) -> str:

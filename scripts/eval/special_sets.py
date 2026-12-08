@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
 """Evaluate a model on a special held-out set: data/eval/unans_64.jsonl (L1-L4 unanswerable, the model should
-abstain) or data/eval/partial_18.jsonl (L5 compound partial). Used by scripts/09_eval.sh."""
+abstain) or data/eval/partial_18.jsonl (L5 compound partial). Used by scripts/evaluate.sh."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
-from gh_grep_env.checkout_pool import CheckoutPool
-from gh_grep_env.dataloader import TrainingSample
-from gh_grep_env.env import MLEgrepEnv, run_openai_rollout
-from gh_grep_env.llm import make_client
-from gh_grep_env.reward import REWARD_PRESETS, RewardConfig
-from gh_grep_env.utils import aggregate_episode_metrics, iter_jsonl
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # run without installing
+from mle_grep_env.checkout_pool import CheckoutPool
+from mle_grep_env.dataloader import TrainingSample
+from mle_grep_env.env import MLEgrepEnv, run_openai_rollout
+from mle_grep_env.llm import make_client
+from mle_grep_env.reward import REWARD_PRESETS, RewardConfig
+from mle_grep_env.utils import aggregate_episode_metrics, iter_jsonl
 
 
 def load_tasks(path: Path, max_turns: int) -> list[tuple[TrainingSample, str]]:

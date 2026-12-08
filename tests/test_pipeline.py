@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from gh_grep_data.config import (
+from mle_grep_data.config import (
     DEFAULT_HOLDOUT_REPOS,
     FetchConfig,
     FilterConfig,
@@ -17,7 +17,7 @@ from gh_grep_data.config import (
     RepoConfig,
     validate_holdouts,
 )
-from gh_grep_data.pipeline import build_dataset, validate_dataset
+from mle_grep_data.pipeline import build_dataset, validate_dataset
 
 
 def _git(args: list[str], cwd: Path) -> str:

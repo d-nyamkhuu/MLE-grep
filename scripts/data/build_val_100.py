@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import argparse
 import random
+import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from gh_grep_env.utils import iter_jsonl
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # run without installing
+from mle_grep_env.utils import iter_jsonl
 
 TARGETS = {"1f": 45, "2f": 25, "3f": 15, "4+f": 15}
 

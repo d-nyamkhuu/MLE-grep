@@ -11,10 +11,10 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 
-from gh_grep_env.dataloader import TrainingSample
-from gh_grep_env.integrations.verl_adapter import build_verl_row, compute_score, prepare_verl_parquet
-from gh_grep_env.reward import RewardConfig
-from gh_grep_env.tool_schemas import get_profile
+from mle_grep_env.dataloader import TrainingSample
+from mle_grep_env.integrations.verl_adapter import build_verl_row, compute_score, prepare_verl_parquet
+from mle_grep_env.reward import RewardConfig
+from mle_grep_env.tool_schemas import get_profile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -199,9 +199,9 @@ def test_run_openai_rollout_forwards_top_p_and_preserves_reasoning_content(monke
     """K2-Horizon Jinja template requires an explicit string reasoning_content on every assistant turn."""
     from types import SimpleNamespace
 
-    from gh_grep_env.dataloader import TrainingSample
-    from gh_grep_env.env import StepResult, run_openai_rollout
-    from gh_grep_env.reward import RewardBreakdown
+    from mle_grep_env.dataloader import TrainingSample
+    from mle_grep_env.env import StepResult, run_openai_rollout
+    from mle_grep_env.reward import RewardBreakdown
 
     captured_payloads: list[dict] = []
 
@@ -217,7 +217,7 @@ def test_run_openai_rollout_forwards_top_p_and_preserves_reasoning_content(monke
         captured_payloads.append(copy.deepcopy({"model": model, "messages": messages, **params}))
         return responses[len(captured_payloads) - 1]
 
-    monkeypatch.setattr("gh_grep_env.env.chat", fake_chat)
+    monkeypatch.setattr("mle_grep_env.env.chat", fake_chat)
 
     class DummyEnv:
         def __init__(self) -> None:

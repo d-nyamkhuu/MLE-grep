@@ -32,7 +32,8 @@ from typing import Any
 
 from scipy.stats import binomtest
 
-from gh_grep_env.llm import complete, make_client
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))  # run without installing
+from mle_grep_env.llm import complete, make_client
 
 # ---------------------------------------------------------------------------
 # MMLU 57-subject -> 4 standard Hendrycks macro-categories

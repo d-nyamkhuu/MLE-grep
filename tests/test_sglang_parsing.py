@@ -8,8 +8,8 @@ import pytest
 
 pytest.importorskip("sglang.srt.function_call.function_call_parser")
 
-from gh_grep_env.integrations.sglang_parsing import parse_tool_calls
-from gh_grep_env.tool_schemas import get_profile
+from mle_grep_env.integrations.sglang_parsing import parse_tool_calls
+from mle_grep_env.tool_schemas import get_profile
 
 K2 = {"tool_call_parser": "k2_horizon", "reasoning_parser": "k2_horizon", "chat_template_kwargs": {"reasoning_effort": "medium"}}
 PI_TOOLS = get_profile("pi").openai_tools

@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Background Hugging Face Hub checkpoint sync & restore utility for veRL on preemptible machines.
 
 Watches `checkpoints_dir/latest_checkpointed_iteration.txt` and asynchronously uploads each

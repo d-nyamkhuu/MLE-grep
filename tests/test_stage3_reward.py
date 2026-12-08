@@ -9,15 +9,15 @@ from pathlib import Path
 
 import pytest
 
-from gh_grep_env.checkout_pool import CheckoutPool
-from gh_grep_env.dataloader import TrainingSample
-from gh_grep_env.env import MLEgrepEnv
-from gh_grep_env.integrations.verl_agent_loop import build_verl_reward_extra
-from gh_grep_env.replay import parse_episode_record, score_episode
-from gh_grep_env.reward import RewardConfig, compute_reward
-from gh_grep_env.tool_schemas import get_profile
-from gh_grep_env.tools import ReadSpan
-from gh_grep_env.utils import normalize_rel_path
+from mle_grep_env.checkout_pool import CheckoutPool
+from mle_grep_env.dataloader import TrainingSample
+from mle_grep_env.env import MLEgrepEnv
+from mle_grep_env.integrations.verl_agent_loop import build_verl_reward_extra
+from mle_grep_env.replay import parse_episode_record, score_episode
+from mle_grep_env.reward import RewardConfig, compute_reward
+from mle_grep_env.tool_schemas import get_profile
+from mle_grep_env.tools import ReadSpan
+from mle_grep_env.utils import normalize_rel_path
 
 SIMPLE = RewardConfig.stage3_simple()
 

@@ -1,6 +1,6 @@
 """Tests for AST span snapping across Python, C++, Go, and Rust."""
 
-from gh_grep_data.ast_spans import ASTSpanSnapper
+from mle_grep_data.ast_spans import ASTSpanSnapper
 
 
 def test_snap_python_decorated_method_and_top_level():

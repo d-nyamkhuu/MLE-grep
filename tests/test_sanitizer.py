@@ -1,7 +1,7 @@
 """Tests for query construction, bot/noise filtering, and 80/20 path scrubbing."""
 
-from gh_grep_data.config import FilterConfig
-from gh_grep_data.sanitizer import sanitize_pr_query, should_scrub_task
+from mle_grep_data.config import FilterConfig
+from mle_grep_data.sanitizer import sanitize_pr_query, should_scrub_task
 
 
 def test_rejects_bots_and_reverts():

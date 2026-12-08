@@ -1,4 +1,4 @@
-# Configuration for gh-grep ML / Inference Engineering data collection pipeline
+# Configuration for the MLE-grep ML / Inference Engineering data collection pipeline
 
 paths:
   repos_dir: data/repos

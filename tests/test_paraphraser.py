@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from gh_grep_data.paraphraser import (
+from mle_grep_data.paraphraser import (
     ISSUE_SYSTEM_PROMPT,
     PR_SYSTEM_PROMPT,
     STYLE_COLUMNS,
@@ -85,7 +85,7 @@ def test_paraphrase_dataset_async_flat_columns_and_cache(tmp_path: Path, monkeyp
     assert select_system_prompt("real_issue_pr") == ISSUE_SYSTEM_PROMPT
     assert select_system_prompt("real_pr") == PR_SYSTEM_PROMPT
 
-    monkeypatch.setattr("gh_grep_data.paraphraser.call_multi_variant_completion_async", fake_call)
+    monkeypatch.setattr("mle_grep_data.paraphraser.call_multi_variant_completion_async", fake_call)
 
     cfg = ParaphraseConfig(model="gpt-6-luna", concurrency=2, log_every=1)
     rep1 = paraphrase_dataset(in_path, out_path, cache_path, cfg)
