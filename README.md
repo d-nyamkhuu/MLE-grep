@@ -1,5 +1,13 @@
 # MLE-grep: training a small model to find code
 
+[![Dataset: nyamkhuu/MLE-grep](https://img.shields.io/badge/Dataset-nyamkhuu%2FMLE--grep-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/datasets/nyamkhuu/MLE-grep)
+[![Model: nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64](https://img.shields.io/badge/Model-nyamkhuu%2FK2--Horizon--3.7B--MLE--grep--lora64-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64)
+[![Report: docs/REPORT.md](https://img.shields.io/badge/Report-docs%2FREPORT.md-0969DA?logo=markdown&logoColor=white)](docs/REPORT.md)
+[![Code license: MIT](https://img.shields.io/badge/Code-MIT-2EA44F)](LICENSE)
+
+**Dataset:** 18,295 code-search tasks mined from merged pull requests, with answer keys. **Model:** the trained LoRA
+adapter for `IFM/K2-Horizon-3.7B` (step 90). **Report:** the method, every result and the limits.
+
 Large coding models are billed by the token, and a coding agent can spend many of its tokens finding its way around a
 codebase: search after search, file after file, most of it read once and thrown away. The idea behind this project is
 to hand that exploration to a small model trained only for it. The large model asks *where in this repository does X
