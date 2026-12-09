@@ -1,8 +1,8 @@
 # Results: K2-Horizon-3.7B + MLE-grep RL
 
-`IFM/K2-Horizon-3.7B` (dense, 36 layers, 3.7B parameters) trained with LoRA r=64 (α=128, all linear layers) for 90
-DAPO steps on one 96 GB RTX PRO 6000 Blackwell. The recipe is `configs/train/k2_horizon_3p7b_lora64.yaml`; how
-the reported run differed from it is described under [Training history](#training-history).
+`IFM/K2-Horizon-3.7B` (dense, 36 layers, 3.7B parameters) trained with LoRA r=64 (α=128, all linear layers) for 90 DAPO
+steps on one 96 GB RTX PRO 6000 Blackwell. The recipe is `configs/train/k2_horizon_3p7b_lora64.yaml`. How the reported
+run differed from it is described under [Training history](#training-history).
 
 Tables in sections 1-3 are the output of `scripts/report.py` on the published evaluation results
 (`scripts/download.py --groups results`). Every episode is rescored offline with both reward presets, so
@@ -12,14 +12,14 @@ all rows use the same reward. Differences are paired over the same tasks, with p
 
 ## Training
 
-- **Data** (`data/rl/train.parquet`, 3,437 tasks): training tasks the teacher (`gpt-6.2-sol`) localized
-  (f1_file > 0) after the label audit, tiered by a reference model's (`gpt-6-luna`) span score: 1,523 easy
-  (≥ 0.60), 1,130 medium, 364 hard (< 0.30), plus 420 unanswerable tasks.
-- **Curriculum**: steps 1-25 sample 90% easy / 10% unanswerable; steps 26-60 45% easy / 45% medium / 10%
-  unanswerable; steps 61-90 22.5% easy / 40.5% medium / 27% hard / 10% unanswerable.
-- **RL**: DAPO (dynamic sampling, clip 0.2 / 0.28), 16 prompts × 8 rollouts per step, AdamW lr 2.5e-5 on a
-  120-step cosine schedule, KL loss 0.01, `stage3_dense` reward (`src/mle_grep_env/reward.py`). The 7 agent harness
-  formats rotate across tasks.
+- **Data** (`data/rl/train.parquet`, 3,437 tasks): training tasks the teacher (`gpt-6.2-sol`) localized (f1_file > 0)
+  after the label audit, tiered by a reference model's (`gpt-6-luna`) span score: 1,523 easy (≥ 0.60), 1,130 medium, 364
+  hard (< 0.30), plus 420 unanswerable tasks.
+- **Curriculum**: steps 1-25 sample 90% easy / 10% unanswerable, steps 26-60 45% easy / 45% medium / 10% unanswerable,
+  and steps 61-90 22.5% easy / 40.5% medium / 27% hard / 10% unanswerable.
+- **RL**: DAPO (dynamic sampling, clip 0.2 / 0.28), 16 prompts × 8 rollouts per step, AdamW lr 2.5e-5 on a 120-step
+  cosine schedule, KL loss 0.01, `stage3_dense` reward (`src/mle_grep_env/reward.py`). The 7 agent harness formats
+  rotate across tasks.
 - **Checkpoint**: step 90 had the best validation score (answerable mean@4 0.311 vs 0.162 for the base model).
 
 ## 1. Held-out test set (`pi_full_test_t15`)
@@ -70,8 +70,8 @@ Selected outcomes of the step-90 episodes, including where it still fails (the r
 | No submission (turn limit) | 98 (3.9%) |
 | Episodes with a malformed call | 286 (11.3%) |
 
-For reference, frontier models on the same 2,530 tasks and harness, scored the same way (earlier runs, not part
-of the published results): `gpt-6-luna` 0.5099 at 15 turns; at 5 turns `gpt-6-luna` 0.4532, `gpt-6.1-terra` 0.4871,
+For reference, frontier models on the same 2,530 tasks and harness, scored the same way (earlier runs, not part of the
+published results): `gpt-6-luna` 0.5099 at 15 turns, and at 5 turns `gpt-6-luna` 0.4532, `gpt-6.1-terra` 0.4871,
 `gpt-6.2-sol` 0.5069. Step 90 at reasoning effort `low` scores 0.3896, with about 1.6× less model time per episode.
 
 ## 2. Other suites
@@ -82,11 +82,11 @@ of the published results): `gpt-6-luna` 0.5099 at 15 turns; at 5 turns `gpt-6-lu
 | k2_step90 | 0.3988 (f1_file 0.453, f1_line 0.253) | 43.8% (R 0.1250) | 0.3151 / 0.337 / 0.190 | 0.2461 (submit 97.6%, f1_line 0.140) |
 
 - `paired_24x7`: 24 test tasks in each of the 7 harness formats.
-- `unans_64`: 64 unanswerable test tasks; the model should search, then abstain. Frontier abstention rates:
-  `gpt-6-luna` 20.3%, `gpt-6.1-terra` 79.7%, `gpt-6.2-sol` 81.3% (the `_stage3_v2` runs).
+- `unans_64`: 64 unanswerable test tasks. The model should search, then abstain. Frontier abstention rates: `gpt-6-luna`
+  20.3%, `gpt-6.1-terra` 79.7%, `gpt-6.2-sol` 81.3% (earlier runs, not published).
 - `partial_18`: 18 tasks asking for two features of which one exists.
-- `pi_test500_t5`: 500 test tasks (83-84 per repository) with only 5 turns. Step 90 minus base: +0.1057 [+0.0811, +0.1306],
-  win/loss/tie 207/68/225. The gain is mostly the model learning to submit within the budget.
+- `pi_test500_t5`: 500 test tasks (83-84 per repository) with only 5 turns. Step 90 minus base: +0.1057 [+0.0811,
+  +0.1306], win/loss/tie 207/68/225. The gain is mostly the model learning to submit within the budget.
 
 ## 3. General capability retention
 
@@ -118,33 +118,32 @@ segments, each changing settings:
 
 The config file reproduces the steps 71-90 settings for the whole run. Other known differences:
 
-- **LR schedule.** Step 11 resumed from the step-10 weights only, without optimizer or scheduler state, so the
-  run's learning rate followed cosine(step − 10) from step 11, with warmup again over steps 11-14. The config gives
+- **LR schedule.** Step 11 resumed from the step-10 weights only, without optimizer or scheduler state, so the run's
+  learning rate followed cosine(step − 10) from step 11, with warmup again over steps 11-14. The config gives
   cosine(step): at step 90 that is 6.0e-6 here against 8.5e-6 in the run.
-- **Step-0 validation** (the base model's 0.162) used fp8 KV cache; every later validation used bf16.
-- **Packages.** torch, SGLang and veRL were pinned. flashinfer, ray, transformers, torchao, peft and accelerate
-  were not, nor was the `IFM/K2-Horizon-3.7B` model revision, and the last segment ran on a freshly set-up
-  machine. The base weights stored in the step-90 checkpoint are identical to revision `364e884e`, the current
-  one at release.
-- **After step 90.** Training continued to step 120 (steps 91-100 drifted, so the run rolled back to 90 and
-  resumed with KL loss 0.025). On the smaller suites, step 99 tied step 90: paired_24x7 0.407 vs 0.410, both on
-  the earlier evaluation setup that steps 99-120 were run on (the reported step-90 run scores 0.399), and
-  pi_test500_t5 0.247 vs 0.246. Steps 111 and 120 were no better, and a uniform weight average of steps 90, 99,
-  111 and 120 was worse (0.376). Step 90 is reported because it had the best validation score, although its
-  lead over steps 80, 110 and 120 is within noise ([REPORT.md](REPORT.md#6-training)).
+- **Step-0 validation** (the base model's 0.162) used fp8 KV cache, and every later validation used bf16.
+- **Packages.** torch, SGLang and veRL were pinned. flashinfer, ray, transformers, torchao, peft and accelerate were
+  not, nor was the `IFM/K2-Horizon-3.7B` model revision, and the last segment ran on a freshly set-up machine. The base
+  weights stored in the step-90 checkpoint are identical to revision `364e884e`, the current one at release.
+- **After step 90.** Training continued to step 120 (steps 91-100 drifted, so the run rolled back to 90 and resumed with
+  KL loss 0.025). On the smaller suites, step 99 tied step 90: paired_24x7 0.407 vs 0.410, both on the earlier
+  evaluation setup that steps 99-120 were run on (the reported step-90 run scores 0.399), and pi_test500_t5 0.247 vs
+  0.246. Steps 111 and 120 were no better, and a uniform weight average of steps 90, 99, 111 and 120 was worse (0.376).
+  Step 90 is reported because it had the best validation score, although its lead over steps 80, 110 and 120 is within
+  noise ([REPORT.md](REPORT.md#6-training)).
 
 ## Reproducing
 
 - **Data scripts.** From the published LLM outputs, `denoise.py --apply-only`, `build_rl_dataset.py` and
-  `scripts/data/build_val_100.py` reproduce the published files byte for byte. `difficulty_tiers.py` reproduces every score and
-  tier except for 8 tasks (LightGBM 5282, 5528, 5580, 6463, 6517; llm-compressor 2577, 2599, 2809). Their
-  reference submissions name dotfiles such as `.appveyor.yml`. The environment that recorded them stripped the
+  `scripts/data/build_val_100.py` reproduce the published files byte for byte. `difficulty_tiers.py` reproduces every
+  score and tier except for 8 tasks (LightGBM 5282, 5528, 5580, 6463 and 6517, llm-compressor 2577, 2599 and 2809).
+  Their reference submissions name dotfiles such as `.appveyor.yml`. The environment that recorded them stripped the
   leading dot, while the current one keeps it, so those submissions now score lower and 7 of the 8 change tier.
   `build_rl_dataset.py` reads the frozen `data/tiers.jsonl`, so the training set is unchanged.
-- **Evaluation.** `scripts/evaluate.py` uses the reported sampling settings, parsers and suites, and the SGLang
-  server settings that finished the step-90 full test: its last 724 episodes (from 1,806 of 2,530) ran with them
-  after the previous server configuration ran out of host memory. The other reported runs, including the base
-  model's, used earlier server settings (fa4 attention, 64-96 concurrent episodes). These numbers have not been
-  rerun with `evaluate.py`; expect a rerun to give different numbers.
-- **Training.** With the differences above, a rerun of `scripts/train.py` is a rerun of the recipe, not a
-  replay of the reported run.
+- **Evaluation.** `scripts/evaluate.py` uses the reported sampling settings, parsers and suites, and the SGLang server
+  settings that finished the step-90 full test: its last 724 episodes (from 1,806 of 2,530) ran with them after the
+  previous server configuration ran out of host memory. The other reported runs, including the base model's, used
+  earlier server settings (fa4 attention, 64-96 concurrent episodes). These numbers have not been rerun with
+  `evaluate.py`. Expect a rerun to give different numbers.
+- **Training.** With the differences above, a rerun of `scripts/train.py` is a rerun of the recipe, not a replay of the
+  reported run.

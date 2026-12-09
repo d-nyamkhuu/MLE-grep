@@ -2,9 +2,9 @@
 
 This report describes how MLE-grep was built and what the reported run achieved, in more detail than the
 [README](../README.md). It covers the task, the dataset, the environment, the reward, the training recipe, the
-evaluation protocol, every result we have, an error analysis and the limits. The generated result tables, the
-step-by-step training history and the reproduction notes are in [RESULTS.md](RESULTS.md). This report cites them
-rather than repeating every detail.
+evaluation protocol, every result, an error analysis and the limits. The generated result tables, the step-by-step
+training history and the reproduction notes are in [RESULTS.md](RESULTS.md). This report cites them rather than
+repeating every detail.
 
 Every number below comes from a file in this repository or from the published evaluation outputs
 (`scripts/download.py --groups results`). The source is given next to each table.
@@ -21,18 +21,18 @@ Every number below comes from a file in this repository or from the published ev
 8. [Results](#8-results)
 9. [Error analysis](#9-error-analysis)
 10. [Limitations](#10-limitations)
-11. [How we got here](#11-how-we-got-here)
+11. [How the project got here](#11-how-the-project-got-here)
 12. [Reproducing](#12-reproducing)
 
 ## 1. Summary
 
-The motivation is cost. Large models are billed by the token, and a coding agent can spend much of its budget
-exploring the codebase. A small model trained only for that exploration can do it for a large model: if it finds the
-code, the large model reads only the lines it returns; if it can't, it abstains and the large model searches itself.
-We trained `IFM/K2-Horizon-3.7B` (a dense 3.7B-parameter model) to act as that code-search subagent. Given a question
-about a repository, it searches with read-only tools for up to 15 turns. Then it submits the files and line ranges
-that answer the question, or abstains. Training used reinforcement learning with a LoRA adapter (rank 64) for 90 steps
-on one GPU. The questions and answer keys were mined from 18,295 merged pull requests in 42 repositories.
+The motivation is cost. Large models are billed by the token, and a coding agent can spend much of its budget exploring
+the codebase. A small model trained only for that exploration can do it for a large model: if it finds the code, the
+large model reads only the lines it returns. If it can't, it abstains and the large model searches itself.
+`IFM/K2-Horizon-3.7B` (a dense 3.7B-parameter model) was trained to act as that code-search subagent. Given a question
+about a repository, it searches with read-only tools for up to 15 turns. Then it submits the files and line ranges that
+answer the question, or abstains. Training used reinforcement learning with a LoRA adapter (rank 64) for 90 steps on one
+GPU. The questions and answer keys were mined from 18,295 merged pull requests in 42 repositories.
 
 On all 2,530 test questions, which come from 6 repositories held out of training:
 
@@ -47,8 +47,8 @@ On all 2,530 test questions, which come from 6 repositories held out of training
 *Source: `scripts/report.py` on `results/k2_base` and `results/k2_step90`.*
 
 The reward improves in all 6 test repositories, in every language with more than 50 test questions, and in all 6
-question styles. In one of the 7 agent formats (`hermes`, 24 questions) the trained model scores lower; see §8.5.
-The model remains well behind a commercial model (`gpt-6-luna`, 0.510 on the same questions in an earlier run).
+question styles. In one of the 7 agent formats (`hermes`, 24 questions) the trained model scores lower (§8.5). The model
+remains well behind a commercial model (`gpt-6-luna`, 0.510 on the same questions in an earlier run).
 
 ## 2. The task
 
@@ -82,8 +82,8 @@ depend on the agent **harness format** (§4). The episode ends when the model ca
 budget runs out. A submission is a list of `(file, start line, end line)` spans. An empty list is an
 **abstention**: a claim that the asked-for code does not exist.
 
-The answer key is the code the pull request changed, at the commit before the change. Answerable tasks have 1.88
-answer files and 3.88 answer spans on average (`data/processed/stats.json`).
+The answer key is the code the pull request changed, at the commit before the change. Answerable tasks have 1.88 answer
+files and 3.88 answer spans on average (dataset statistics written by `build_dataset.py`).
 
 ## 3. The dataset
 
@@ -103,14 +103,15 @@ Each PR passes these filters (`sanitizer.py`, `diff_parser.py`, thresholds in `r
 - **Author and title:** bot authors are dropped, and so are low-signal titles (revert, backport, version bumps,
   dependency chores, release and merge commits).
 - **Target files:** source files with an allowed extension (Python, C/C++/CUDA, Go, Rust, TypeScript/JavaScript,
-  Java/Kotlin/Scala, YAML; `llm-d` also admits `.sh`), outside test, benchmark, example, docs, scripts, CI, vendored and dot directories, and
-  not test, setup or lock files.
-- **Size:** 1 to 6 target files that existed before the PR, and 3 to 250 changed lines in them. PRs that mostly add
-  new files are dropped.
+  Java/Kotlin/Scala, YAML, plus `.sh` for `llm-d` only), outside test, benchmark, example, docs, scripts, CI, vendored
+  and dot directories, and not test, setup or lock files.
+- **Size:** 1 to 6 target files that existed before the PR, and 3 to 250 changed lines in them. PRs that mostly add new
+  files are dropped.
 - **Base commit:** the first parent of the merge commit. For squash or rebase merges with 2 to 25 commits, it is the
   commit before the PR's own commits, used only when that diff touches exactly the PR's file count.
 
-Of 41,693 PRs collected, 18,295 were kept (`data/processed/stats.json`). The main reasons for dropping a PR:
+Of 41,693 PRs collected, 18,295 were kept (dataset statistics written by `build_dataset.py`). The main reasons for
+dropping a PR:
 
 | Reason | PRs |
 |---|---:|
@@ -128,14 +129,13 @@ Of 41,693 PRs collected, 18,295 were kept (`data/processed/stats.json`). The mai
 
 ### 3.2 Ground truth
 
-`git diff -U0 -M <base> <merge>` gives the changed hunks. Added files are removed from the answer key, because the
-agent cannot find code that does not exist yet; deleted and renamed files stay, at their old paths. Each hunk is
-snapped with tree-sitter to the innermost enclosing function, or else to the enclosing class or other container
-(`ast_spans.py`):
+`git diff -U0 -M <base> <merge>` gives the changed hunks. Added files are removed from the answer key, because the agent
+cannot find code that does not exist yet. Deleted and renamed files stay, at their old paths. Each hunk is snapped with
+tree-sitter to the innermost enclosing function, or else to the enclosing class or other container (`ast_spans.py`):
 
-- container-only spans longer than 120 lines are clipped to the hunk ±15 lines;
-- otherwise a top-level statement of at most 80 lines becomes a `<module>` span;
-- otherwise a ±5-line window is used;
+- Container-only spans longer than 120 lines are clipped to the hunk ±15 lines.
+- Otherwise, a top-level statement of at most 80 lines becomes a `<module>` span.
+- Otherwise, a ±5-line window is used.
 - YAML snaps to the top-level key block.
 
 Overlapping spans are merged.
@@ -189,7 +189,7 @@ tasks (`data/denoised/audit.jsonl`):
 | Verdict | Tasks | Effect |
 |---|---:|---|
 | `expand_neutral` | 4,046 | the extra files are valid context and are added as neutral files (at most 4) |
-| `repair_query` | 1,320 | the answer is right but the question lost its scope; the auditor rewrites it (and may add up to 2 neutral files) |
+| `repair_query` | 1,320 | the answer is right but the question lost its scope, so the auditor rewrites it (and may add up to 2 neutral files) |
 | `drop_noisy` | 541 | bulk or multi-topic PR, a question about a non-code file, or an answer that needs hindsight |
 | `valid_clean` | 431 | no change |
 
@@ -198,13 +198,11 @@ be 15 to 650 characters long and must not leak an answer path or file name (`den
 
 ### 3.6 Difficulty tiers
 
-A reference model (`gpt-6-luna`, temperature 0, `pi` format, 5 turns) attempted 3,022 training tasks that the
-teacher had solved, with a span score of at least 0.45 at the time. The 3,017 of them that survived the audit were
-tiered by the reference model's span score (`difficulty_tiers.py`). Applied today to the published denoised
-labels, the same 0.45 rule would select 3,436 tasks, so this selection does not reproduce from the published files;
-the frozen `data/tiers.jsonl` does.
-
-
+A reference model (`gpt-6-luna`, temperature 0, `pi` format, 5 turns) attempted 3,022 training tasks that the teacher
+had solved, with a span score of at least 0.45 at the time. The 3,017 of them that survived the audit were tiered by the
+reference model's span score (`difficulty_tiers.py`). Applied today to the published denoised labels, the same 0.45 rule
+would select 3,436 tasks, so this selection does not reproduce from the published files. The frozen `data/tiers.jsonl`
+does.
 
 | Tier | Reference span score | Tasks |
 |---|---|---:|
@@ -223,9 +221,9 @@ ripgrep (the claimed identifiers have no hits) or by an LLM audit of the code.
 
 | Level | How the question is built | Train | Test |
 |---|---|---:|---:|
-| L1-L2 | missing flags, classes, algorithms, backends; near-miss distractors | 360 | 64 |
+| L1-L2 | missing flags, classes, algorithms, backends, near-miss distractors | 360 | 64 |
 | L3 | every named symbol exists, but not the asked-for behaviour or wiring | 169 | 28 |
-| L4 | code added only by a PR at least 60 days later; real TODO or `NotImplementedError` stubs; gaps visible only across 2 to 3 connected files | 238 | 42 |
+| L4 | code added only by a PR at least 60 days later, real TODO or `NotImplementedError` stubs, and gaps visible only across 2 to 3 connected files | 238 | 42 |
 | L5 (partial) | one real task and one absent feature from the same commit, woven into one question | 102 | 18 |
 
 The test suites draw on the test rows. `unans_64` holds 64 L1 to L4 questions, 9 to 12 per test repository.
@@ -241,20 +239,21 @@ The test suites draw on the test rows. `unans_64` holds 64 L1 to L4 questions, 9
 
 Each row also fixes:
 
-- **Question style:** one of the 6 paraphrases, or the raw question with probability 0.10 when it was not
-  scrubbed. Casual and terse styles get extra weight on medium and hard tasks.
-- **Budgets:** a turn budget of 8, 10 or 12, a parallel-call cap of 4, 6 or 8, and, in about 63% of rows, a total-call cap of 24, 32 or 48.
-- **Hints:** configured at 8% (directory hint) and 6% (neutral-file anchor), applied only when one can be built:
-  6.1% and 2.4% of rows in the published set. Evaluation uses no hints.
+- **Question style:** one of the 6 paraphrases, or the raw question with probability 0.10 when it was not scrubbed.
+  Casual and terse styles get extra weight on medium and hard tasks.
+- **Budgets:** a turn budget of 8, 10 or 12, a parallel-call cap of 4, 6 or 8, and, in about 63% of rows, a total-call
+  cap of 24, 32 or 48.
+- **Hints:** configured at 8% (directory hint) and 6% (neutral-file anchor), applied only when one can be built: 6.1%
+  and 2.4% of rows in the published set. Evaluation uses no hints.
 
 The validation set `data/rl/val.parquet` has 112 rows: 98 answerable tasks from `val_100` and 14 unanswerable
 ones, 16 per harness format, with 8 turns each.
 
 ## 4. The environment
 
-`src/mle_grep_env` runs each episode against a checkout of the repository at the base commit, kept in `/dev/shm` so
-tool calls stay fast. In the step-90 full test, checkouts and tool calls took 0.14% of episode time; model
-generation took the rest. The tools cannot write.
+`src/mle_grep_env` runs each episode against a checkout of the repository at the base commit, kept in `/dev/shm` so tool
+calls stay fast. In the step-90 full test, checkouts and tool calls took 0.14% of episode time, and model generation
+took the rest. The tools cannot write.
 
 Training rotates the 7 harness formats across tasks, so the model learns the job rather than one tool vocabulary
 (`tool_schemas.py`):
@@ -311,13 +310,13 @@ last segment (steps 71-90).
 
 | Setting | Value |
 |---|---|
-| Base&nbsp;model | `IFM/K2-Horizon-3.7B`, bf16 |
+| Base model | `IFM/K2-Horizon-3.7B`, bf16 |
 | Adapter | LoRA r=64, α=128, on all 7 linear projections (q, k, v, o, gate, up, down) |
-| Algorithm | veRL 0.9.1; GRPO advantages (reward normalized within each group of 8 rollouts); DAPO dynamic sampling, which drops groups whose 8 rewards are all equal |
-| Loss | REINFORCE-style loss in bypass mode, with token-level importance sampling (threshold 2.0) and sequence-level rejection sampling against the rollout policy; clip 0.2 / 0.28; KL loss 0.01 (low-variance KL) |
+| Algorithm | veRL 0.9.1, GRPO advantages (reward normalized within each group of 8 rollouts), and DAPO dynamic sampling, which drops groups whose 8 rewards are all equal |
+| Loss | REINFORCE-style loss in bypass mode, with token-level importance sampling (threshold 2.0) and sequence-level rejection sampling against the rollout policy. Clip 0.2 / 0.28, KL loss 0.01 (low-variance KL) |
 | Batch | 16 tasks × 8 rollouts per step, one mini-batch |
 | Optimizer | AdamW, lr 2.5e-5, 4 warmup steps, cosine decay over 120 steps to 10%, weight decay 0.01, gradient clip 1.0 |
-| Rollouts | SGLang; T 0.7, top-p 0.90, top-k 40; at most 3,072 tokens per turn and 18,432 per episode; reasoning effort `medium` |
+| Rollouts | SGLang. T 0.7, top-p 0.90, top-k 40. At most 3,072 tokens per turn and 18,432 per episode. Reasoning effort `medium` |
 | Length | 90 steps of the 120-step schedule |
 | Hardware | 1 × 96 GB RTX PRO 6000 Blackwell |
 | Validation | every 10 steps on the 112-task validation set, 4 samples per task at T 0.6 |
@@ -334,7 +333,7 @@ The training loop, end to end:
 | 26-60 | 45% | 45% | – | 10% |
 | 61-90 | 22.5% | 40.5% | 27% | 10% |
 
-![Stacked bars of the tier mix per phase: steps 1-25 are 90% easy, steps 26-60 are 45% easy and 45% medium, steps 61-90 are 22.5% easy, 40.5% medium and 27% hard; every phase has 10% unanswerable tasks.](figures/curriculum.png)
+![Stacked bars of the tier mix per phase: steps 1-25 are 90% easy, steps 26-60 are 45% easy and 45% medium, steps 61-90 are 22.5% easy, 40.5% medium and 27% hard. Every phase has 10% unanswerable tasks.](figures/curriculum.png)
 
 **Checkpoint choice.** Step 90 had the best validation score: answerable mean@4 of 0.311, against 0.162 for the
 base model. The base model's step-0 validation used an fp8 KV cache and every later validation used bf16, so that
@@ -342,12 +341,11 @@ gap is not a clean comparison. Training continued to step 120. Steps 99, 111 and
 steps 90, 99, 111 and 120, were no better on the smaller suites ([RESULTS.md](RESULTS.md#training-history)).
 
 **Training curves.** The run printed its metrics to the console, and the logs that survive are partial: the rollout
-analyzer's per-step summary for steps 71-120, the veRL log of steps 91-120 and the validation outputs at steps
-80-120. Steps 1-70 and the validation points at steps 0-70 were recovered from a monitoring session that printed
-the analyzer's tables and the validation results as the run went. Each recovered point matches a line printed during
-the run, and the overall reward recomputed from those tables matches the logged reward to 0.0001 wherever both
-exist. `data/runs/stage3_k2_horizon/README.md` lists where each step comes from. Malformed-call and no-submit counts
-are missing for steps 60-70.
+analyzer's per-step summary for steps 71-120, the veRL log of steps 91-120 and the validation outputs at steps 80-120.
+Steps 1-70 and the validation points at steps 0-70 were recovered from the analyzer's tables and the validation results
+as printed to the console during the run. Each recovered point matches a line printed during the run, and the overall
+reward recomputed from those tables matches the logged reward to 0.0001 wherever both exist. These logs are not
+published. Malformed-call and no-submit counts are missing for steps 60-70.
 
 Four times a branch went wrong and the run went back to an earlier checkpoint: steps 11-28 collapsed into
 repetitive text (back to step 10), steps 41-59 at temperature 1.0 became unstable (back to step 40), steps 71-83
@@ -355,7 +353,7 @@ with 1,536 tokens per turn regressed (back to step 70, then 3,072 tokens per tur
 to step 90, then KL loss 0.025). §11.3 tells the first three in detail. The curves follow the line that produced
 step 90. Where a validation point or rollout summary of an abandoned branch survives, it is drawn in orange.
 
-![Two panels over steps 0-120. Top: training reward per step, between about 0.3 and 0.6, rising in each curriculum phase and dropping when harder tasks are added at steps 26 and 61. Bottom: validation reward on 98 answerable tasks, 0.162 at step 0, 0.256 at step 10, 0.307 at step 50, then between 0.296 and 0.311 to step 120, with step 90 at 0.311; rolled-back branches at steps 20, 50, 80 and 100 score 0.238-0.293.](figures/training_curve.png)
+![Two panels over steps 0-120. Top: training reward per step, between about 0.3 and 0.6, rising in each curriculum phase and dropping when harder tasks are added at steps 26 and 61. Bottom: validation reward on 98 answerable tasks, 0.162 at step 0, 0.256 at step 10, 0.307 at step 50, then between 0.296 and 0.311 to step 120, with step 90 at 0.311. Rolled-back branches at steps 20, 50, 80 and 100 score 0.238-0.293.](figures/training_curve.png)
 
 Validation reward on the 98 answerable tasks went from 0.162 at step 0 to 0.256 at step 10, then rose slowly to
 0.307 at step 50. Part of the first jump may be measurement: step 0 used an fp8 KV cache and the later points bf16.
@@ -368,7 +366,7 @@ Training reward tracks the curriculum more than the model: it rises within each 
 are added at steps 26 and 61. Each step has only 16 tasks, between 0 and 4 of them unanswerable, so single steps are
 noisy.
 
-![Four panels over steps 1-120: answerable file F1 rising from about 0.56 to 0.7 in phase 1, dipping when each harder phase starts and recovering; line F1 between about 0.25 and 0.4 with the same pattern; malformed tool calls per episode between about 0.05 and 0.19 up to step 90 and about 0.22 after it; episodes that never submitted falling from about 30% in the first steps to under 2% by step 45.](figures/training_behavior.png)
+![Four panels over steps 1-120: answerable file F1 rising from about 0.56 to 0.7 in phase 1, dipping when each harder phase starts and recovering. Line F1 between about 0.25 and 0.4 with the same pattern. Malformed tool calls per episode between about 0.05 and 0.19 up to step 90 and about 0.22 after it. Episodes that never submitted falling from about 30% in the first steps to under 2% by step 45.](figures/training_behavior.png)
 
 The clearest change in the training rollouts is that the model learned to finish. Episodes that ended without a
 submission fell from 29% over steps 1-5 to 1.7% over steps 41-59. File F1 on answerable training tasks rose from
@@ -391,10 +389,10 @@ settings: T 0.6, top-p 0.95, reasoning effort `medium`, at most 3,072 tokens per
 |---|---:|---|---:|---|
 | `pi_full_test_t15` | 2,530 | `pi` | 15 | main result: all test tasks |
 | `pi_test500_t5` | 500 | `pi` | 5 | 500 test tasks, 83-84 per repository, under a tight budget |
-| `paired_24x7` | 24&nbsp;×&nbsp;7 | all 7 | 15 | the same 24 test tasks in every harness format |
+| `paired_24x7` | 24 × 7 | all 7 | 15 | the same 24 test tasks in every harness format |
 | `unans_64` | 64 | `pi` | 15 | unanswerable questions: does it search, then abstain? |
 | `partial_18` | 18 | `pi` | 15 | questions where one of two asked-for features exists |
-| `capability` | 1,164 | – | – | GSM8K 400, MMLU 400, IFEval 200, HumanEval 164; T 0, `medium` effort |
+| `capability` | 1,164 | – | – | GSM8K 400, MMLU 400, IFEval 200, HumanEval 164, at T 0 and `medium` effort |
 
 **Statistics.** Differences are paired over the same tasks. Confidence intervals are percentile bootstrap 95% CIs
 (10,000 resamples, seed 42). Capability uses exact McNemar tests. Win/loss/tie counts compare the two models'
@@ -421,7 +419,7 @@ so all abstentions here are false.
 | File F1 | +0.069 [+0.056, +0.083] | 819 / 480 / 1,231 |
 | Line F1 | +0.052 [+0.043, +0.061] | 1,073 / 736 / 721 |
 
-![Histogram of the per-question change in reward. 1,213 questions got better, 783 got worse and 534 did not change; most changes are small, but both tails reach large values.](figures/gain_spread.png)
+![Histogram of the per-question change in reward. 1,213 questions got better, 783 got worse and 534 did not change. Most changes are small, but both tails reach large values.](figures/gain_spread.png)
 
 The average gain hides a lot of movement: the trained model is better on 1,213 questions and worse on 783.
 
@@ -482,7 +480,7 @@ too small to read much into:
 
 ### 8.4 By question style
 
-![Before and after reward for the six question styles. All improve; agent hand-off questions gain most (+0.09) and terse IDE queries least (+0.04).](figures/per_style.png)
+![Before and after reward for the six question styles. All improve. Agent hand-off questions gain most (+0.09) and terse IDE queries least (+0.04).](figures/per_style.png)
 
 <details><summary>Table: reward per question style</summary>
 
@@ -505,7 +503,7 @@ questions. Terse IDE-style queries improve least.
 The same 24 test tasks in each of the 7 formats (`results/*/paired_24x7.json`). Each cell has only 24 episodes,
 and these differences have no confidence intervals:
 
-![Before and after reward for each of the 7 agent formats on 24 questions each. Six improve; the hermes format drops by 0.05.](figures/per_harness.png)
+![Before and after reward for each of the 7 agent formats on 24 questions each. Six improve, and the hermes format drops by 0.05.](figures/per_harness.png)
 
 | Format | Base | Step 90 | Delta | Submit, base → step 90 |
 |---|---:|---:|---:|---|
@@ -518,10 +516,10 @@ and these differences have no confidence intervals:
 | `hermes` | 0.416 | 0.366 | −0.049 | 91.7% → 91.7% |
 | All 168 | 0.367 | 0.399 | +0.032 | |
 
-Six formats improve and `hermes` gets worse. The trained model also made more malformed calls in `deepseek`,
-`hermes` and `swe_grep` (3 of 24 episodes each, against 0 for the base model). `hermes` is the only format whose
-search tool takes a `target` argument to switch between content and file-name search, but we have not tested
-whether that explains the drop.
+Six formats improve and `hermes` gets worse. The trained model also made more malformed calls in `deepseek`, `hermes`
+and `swe_grep` (3 of 24 episodes each, against 0 for the base model). `hermes` is the only format whose search tool
+takes a `target` argument to switch between content and file-name search, but whether that explains the drop has not
+been tested.
 
 ### 8.6 Under a tight turn budget
 
@@ -534,16 +532,16 @@ whether that explains the drop.
 | Base | 0.140 | 51.6% | 0.078 |
 | Step 90 | 0.246 | 97.6% | 0.140 |
 
-The paired difference is +0.106 [+0.081, +0.131], with 207 wins, 68 losses and 225 ties. The base model fails to
-submit in about half of these episodes, so we think most of the gain here is the trained model submitting within
-the budget. Part of that 97.6% is false abstention, though: on these answerable tasks step 90 abstains in 11.2% of
-episodes, against 1.8% for the base model.
+The paired difference is +0.106 [+0.081, +0.131], with 207 wins, 68 losses and 225 ties. The base model fails to submit
+in about half of these episodes, so most of the gain here is likely the trained model submitting within the budget. Part
+of that 97.6% is false abstention, though: on these answerable tasks step 90 abstains in 11.2% of episodes, against 1.8%
+for the base model.
 
 The 15-turn full test shows when episodes finish. Both models hold most answers until late, and many submit on the
 last turn. The trained model has finished more often by every turn from 9 on (50% against 33% by turn 14), and it
 stalls far less often on the last turn:
 
-![Cumulative share of episodes that have submitted by each turn. Both curves stay low until turn 8; by turn 14 the trained model is at 50% against 33%, and after turn 15 at 96% against 82%.](figures/finish_by_turn.png)
+![Cumulative share of episodes that have submitted by each turn. Both curves stay low until turn 8. By turn 14 the trained model is at 50% against 33%, and after turn 15 at 96% against 82%.](figures/finish_by_turn.png)
 
 ### 8.7 Unanswerable and partial questions
 
@@ -568,7 +566,7 @@ file F1 on the half of the question that does exist rises from 0.147 to 0.337.
 
 1,164 prompts at T 0 (`results/*/capability.json`, `scripts/eval/capability.py`):
 
-![Accuracy per general test before and after training; changes range from -1.8 to +2.5 points and none is significant.](figures/capability.png)
+![Accuracy per general test before and after training. Changes range from -1.8 to +2.5 points and none is significant.](figures/capability.png)
 
 | Suite | Prompts | Base | Step 90 | Delta | McNemar p |
 |---|---:|---:|---:|---:|---:|
@@ -597,7 +595,8 @@ are not part of the published results:
 | K2-Horizon-3.7B step 90 | 15 | 0.407 |
 | K2-Horizon-3.7B step 90, reasoning effort `low` | 15 | 0.390 |
 
-With reasoning effort `low`, step 90 spends about 1.6× less model time per episode (120 s against 197 s) and loses 0.018 of reward.
+With reasoning effort `low`, step 90 spends about 1.6× less model time per episode (120 s against 197 s) and loses 0.018
+of reward.
 
 ## 9. Error analysis
 
@@ -621,20 +620,20 @@ the weakest metric: even when it names the right file, its ranges are often too 
 
 ### 9.2 A worked example
 
-Task `LMCache__LMCache-5803` (the question in §2), `pi` format, from `paired_24x7`. The pull request changed 7
-files. The answer key keeps the two source files, `lmcache/v1/multiprocess/ext_server_module.py` and
-`lmcache/v1/multiprocess/transport/base.py`; its docs, `.proto` and test changes are filtered out (§3.1). There are
-14 neutral files.
+Task `LMCache__LMCache-5803` (the question in §2), `pi` format, from `paired_24x7`. The pull request changed 7 files.
+The answer key keeps the two source files, `lmcache/v1/multiprocess/ext_server_module.py` and
+`lmcache/v1/multiprocess/transport/base.py`. Its docs, `.proto` and test changes are filtered out (§3.1). There are 14
+neutral files.
 
-![Turn-by-turn strip for both models on this task. The base model opens only unrelated files and runs out of turns; step 90 opens an answer file on turn 2 and submits on turn 15.](figures/example_timeline.png)
+![Turn-by-turn strip for both models on this task. The base model opens only unrelated files and runs out of turns, while step 90 opens an answer file on turn 2 and submits on turn 15.](figures/example_timeline.png)
 
 | Turn | Base model | Step 90 |
 |---|---|---|
-| 1 | `ls .`; lists every `.py` file | searches for `server-module` |
+| 1 | `ls .`, then lists every `.py` file | searches for `server-module` |
 | 2 | greps for `plugin` | reads `ext_server_module.py` (answer) and a protocol file |
-| 3-5 | greps for `dispatch`; reads `cache_controller/` and the vLLM integration | reads further into `ext_server_module.py` |
+| 3-5 | greps for `dispatch`, reads `cache_controller/` and the vLLM integration | reads further into `ext_server_module.py` |
 | 6-14 | reads lookup clients, `manager.py`, `plugin/`, more of `cache_controller/`, the SGLang integration | reads `transport/base.py` (answer), then `affinity_pool.py`, `request_handler.py` and the transport client and server |
-| 15 | still reading; the turn budget ends with no submission | submits 4 spans in 3 files |
+| 15 | still reading, and the turn budget ends with no submission | submits 4 spans in 3 files |
 | Reward | 0 | 0.47 |
 
 The base model followed the generic word "plugin" into an unrelated subsystem. Step 90 searched for the distinctive
@@ -651,37 +650,35 @@ scored 0 in 5 of the 8, but beat step 90 in `opencode` (0.52 against 0.41).
 
 ## 10. Limitations
 
-- **The savings were not measured.** The motivation is cheaper exploration for a large model (§2), but every result
-  here scores the subagent alone. We have not run it inside an agent with a large model, so there are no numbers
-  for tokens, cost or time saved, or for how often the caller would redo the search.
-- **One training run, in resumed segments.** There is a single seed, and settings changed between segments
-  (§6). We have no estimate of run-to-run variance.
-- **Evaluation conditions were not identical.** The step-90 full test finished its last 724 episodes on different
-  SGLang server settings, after the first configuration ran out of host memory. The base model's runs used earlier
-  settings. None of the published numbers has been rerun with the committed `scripts/evaluate.py`.
-- **Unpinned packages and model revision.** flashinfer, ray, transformers, torchao, peft and accelerate were not
-  pinned, and neither was the base-model revision. The base weights in the step-90 checkpoint match revision
-  `364e884e`.
-- **Commercial-model numbers are not published.** They come from earlier runs; only the 15-turn `gpt-6-luna` run
+- **The savings were not measured.** The motivation is cheaper exploration for a large model (§2), but every result here
+  scores the subagent alone. It has not been run inside an agent with a large model, so there are no numbers for tokens,
+  cost or time saved, or for how often the caller would redo the search.
+- **One training run, in resumed segments.** There is a single seed, and settings changed between segments (§6). There
+  is no estimate of run-to-run variance.
+- **Evaluation conditions were not identical.** The step-90 full test finished its last 724 episodes on different SGLang
+  server settings, after the first configuration ran out of host memory. The base model's runs used earlier settings.
+  None of the published numbers has been rerun with the committed `scripts/evaluate.py`.
+- **Unpinned packages and model revision.** flashinfer, ray, transformers, torchao, peft and accelerate were not pinned,
+  and neither was the base-model revision. The base weights in the step-90 checkpoint match revision `364e884e`.
+- **Commercial-model numbers are not published.** They come from earlier runs, and only the 15-turn `gpt-6-luna` run
   uses the same turn budget as the main result.
-- **Small side suites.** `paired_24x7` has 24 tasks per format, `unans_64` 64 and `partial_18` 18. Their
-  differences have wide uncertainty, and only `pi_test500_t5` has a CI.
-- **Labels are mined, not hand-checked.** The answer key is what one PR changed. Other correct answers exist, and
-  only the training set went through the label audit; the test set did not.
-- **Training curves are partly reconstructed.** Steps 1-70 and the validation points at steps 0-70 come from a
-  monitoring session's printed tables, not from saved log files (§6), and these files are not part of the published
-  downloads. Steps 99, 111 and 120 were only evaluated on an earlier evaluation setup, so they are not plotted
+- **Small side suites.** `paired_24x7` has 24 tasks per format, `unans_64` 64 and `partial_18` 18. Their differences
+  have wide uncertainty, and only `pi_test500_t5` has a CI.
+- **Labels are mined, not hand-checked.** The answer key is what one PR changed. Other correct answers exist, and only
+  the training set went through the label audit. The test set did not.
+- **Training curves are partly reconstructed.** Steps 1-70 and the validation points at steps 0-70 come from tables
+  printed to the console during the run, not from saved log files (§6), and the training logs are not part of the
+  published downloads. Steps 99, 111 and 120 were only evaluated on an earlier evaluation setup, so they are not plotted
   against the published step-90 numbers.
-- **One base model.** The recipe was only run on K2-Horizon-3.7B. Other models are supported by the config but
-  untested here.
+- **One base model.** The recipe was only run on K2-Horizon-3.7B. Other models are supported by the config but untested
+  here.
 
-## 11. How we got here
+## 11. How the project got here
 
-The recipe in §5-§6 is the end of six days of work, from Nov 26 to Dec 1, 2026. This section tells how the project
-got there: a first base model that never learned much, a switch of model, a training run that broke and how it was
-repaired, and five versions of the reward. Sources: the experiment log removed in commit `71f8025` of the private development history
-(`git show 71f8025^:docs/EXPERIMENT_DESIGN.md` there), the run folders under `data/runs/` and the monitoring session that
-ran the experiments.
+The recipe in §5-§6 is the end of six days of work, from Nov 26 to Dec 1, 2026. This section tells how the project got
+there: a first base model that never learned much, a switch of model, a training run that broke and how it was repaired,
+and five versions of the reward. The numbers come from the project's experiment log and training logs, which are not
+published.
 
 ### 11.1 Four days on Gemma-4-E4B
 
@@ -702,8 +699,8 @@ K2-Horizon was not in this shootout.
   best), 0.094 (step 50).
 
 **Why Run 3 couldn't learn.** About 79% of its answerable episodes scored exactly 0, and 40-46% of the groups of 8
-rollouts had identical rewards, so GRPO had nothing to compare (`data/runs/stage3_gemma4_pilot`). Gemma rarely read
-the code that answered the question: 13.9% of answer spans on the validation tasks.
+rollouts had identical rewards, so GRPO had nothing to compare. Gemma rarely read the code that answered the question:
+13.9% of answer spans on the validation tasks.
 
 ![Gemma's last run, steps 1-50: the share of answers scoring exactly 0 stays between about 70% and 85% (mean 79%), and the share of questions where all 8 attempts scored the same stays around 30-50% (mean 41%).](figures/gemma_signal.png)
 
@@ -738,12 +735,12 @@ between the two engines. Steps 1-10 looked healthy. Then, from about step 15:
 | Malformed tool calls per episode | 0.12 (0.07-0.16) | 0.23 (0.13-0.36) | 0.16 (0.08-0.27) |
 
 Gibberish inside the thinking blocks went from 0 rollouts at step 10 to 1, 4 and 24 at steps 15, 20 and 25, and the
-model began inventing tool names: calls to tools that don't exist went from 3 per 128 episodes at step 10 to 32 at
-step 22 and 37 at step 25. Validation at step 20 fell to 0.238, from 0.256 at step 10. (The maximum response length
-was also raised at step 20, which muddies steps 21-26.) Steps 1-26 come from
-`data/runs/stage3_k2_horizon/train_collapse_steps1_28.jsonl`; the run was stopped at step 28.
+model began inventing tool names: calls to tools that don't exist went from 3 per 128 episodes at step 10 to 32 at step
+22 and 37 at step 25. Validation at step 20 fell to 0.238, from 0.256 at step 10. (The maximum response length was also
+raised at step 20, which muddies steps 21-26.) Steps 1-26 come from the run's training log. The run was stopped at step
+28.
 
-![Four panels over steps 1-28. Steps 1-10 are shared. On the first try (fp8 cache, no KL loss), answerable reward falls to 0.31-0.42 over steps 22-26, episodes without a submission rise to 21-36%, and file F1 drops to 0.40-0.54; after the restart from step 10 the same steps stay at 0.35-0.55 reward and 3-8% without a submission. Calls to tools that don't exist on the first try: 3 at step 10, 15 at step 15, 32 at step 22, 37 at step 25.](figures/k2_collapse.png)
+![Four panels over steps 1-28. Steps 1-10 are shared. On the first try (fp8 cache, no KL loss), answerable reward falls to 0.31-0.42 over steps 22-26, episodes without a submission rise to 21-36%, and file F1 drops to 0.40-0.54. After the restart from step 10 the same steps stay at 0.35-0.55 reward and 3-8% without a submission. Calls to tools that don't exist on the first try: 3 at step 10, 15 at step 15, 32 at step 22, 37 at step 25.](figures/k2_collapse.png)
 
 **Two suspects.** The first diagnosis blamed the missing KL loss and the higher learning rate, the same mix that had
 collapsed Gemma's Run 1. The second was numerical: the training engine (FSDP, bf16) and the rollout engine (SGLang)
@@ -761,11 +758,11 @@ was already far from exact: the same model in bf16 with and without `torch.compi
 
 **The fix: change everything at once.** The run went back to step 10 with:
 
-- fa4 attention and a bf16 KV cache;
+- fa4 attention and a bf16 KV cache,
 - a correction for the remaining mismatch: token-level importance weights capped at 2.0, and rejection of whole
-  sequences whose rollout and training probabilities disagree too much. veRL silently skipped both in its "bypass"
-  mode, so the run switched to the decoupled loss until step 20, and back to bypass mode with a REINFORCE-style loss
-  (and the correction working) from step 21;
+  sequences whose rollout and training probabilities disagree too much. veRL silently skipped both in its "bypass" mode,
+  so the run switched to the decoupled loss until step 20, and back to bypass mode with a REINFORCE-style loss (and the
+  correction working) from step 21,
 - KL loss 0.01, learning rate 2.5e-5, and fp32 AdamW instead of 8-bit.
 
 At step 11 the policy's measured drift from the rollout policy (`ppo_kl`) fell from 0.004-0.005 on steps 1-10 to
@@ -774,9 +771,9 @@ monitor found no gibberish in the 1,408 training rollouts of steps 11-20 (its ch
 cases), and validation rose from 0.256 (step 10) to 0.277 (step 20, against 0.238 on the first try) and 0.284 (step
 40).
 
-What this does not show is which change mattered. Four changes landed together and none was tested alone. The
-precision mismatch was real and measured; so was the missing KL loss, and Gemma's Run 3 had trained 50 steps without
-word salad on an fp8 KV cache, but with a KL loss.
+What this does not show is which change mattered. Four changes landed together and none was tested alone. The precision
+mismatch was real and measured. So was the missing KL loss, and Gemma's Run 3 had trained 50 steps without word salad on
+an fp8 KV cache, but with a KL loss.
 
 **Two later breaks.** Both show in §6's validation curve as rolled-back points.
 
@@ -798,11 +795,11 @@ The reward went through five designs in five days. Each change came from a measu
 
 | When | Reward | What it paid for | Why it changed |
 |---|---|---|---|
-| Nov&nbsp;26 | `span_score` + bonuses and penalties | `0.30·F1_file + 0.35·F1_span_hit + 0.35·F1_line`, a bonus for reading answer code, a per-turn penalty | A turn penalty of 0.03 a turn (up to 0.15) could cancel the whole 0.15 reading bonus, and the early runs gamed it. Cut to 0.005 a turn after 4 free turns |
-| Nov&nbsp;27 | Calibrated "router" reward, 26 settings | the above plus a stated confidence scored by a Brier term, penalties for wrong files, unread files, duplicate calls and low-confidence guesses, and graded credit for abstaining | The model became too timid (below) |
-| Nov&nbsp;28 | Candidates v4-v6, then zero-weight formulas | F2 instead of F1, recall at 10 files, line precision, a turn-speed factor | Tuned on the test set, so at risk of overfitting it; the speed factor turned out to be a measurement artefact |
-| Nov&nbsp;28 | `stage3_simple` | `(F2_file + F1_line + GT_read)/3`, 0 unless a read, submitted line hits; 1/3 for abstaining after a real search | Too sparse: most episodes of a weak model score exactly 0 |
-| Nov&nbsp;30 | `stage3_dense` (used for the K2 run) | `stage3_simple` plus half credit for reading answer code even when the submission misses | Kept for the K2 run |
+| Nov 26 | `span_score` + bonuses and penalties | `0.30·F1_file + 0.35·F1_span_hit + 0.35·F1_line`, a bonus for reading answer code, a per-turn penalty | A turn penalty of 0.03 a turn (up to 0.15) could cancel the whole 0.15 reading bonus, and the early runs gamed it. Cut to 0.005 a turn after 4 free turns |
+| Nov 27 | Calibrated "router" reward, 26 settings | the above plus a stated confidence scored by a Brier term, penalties for wrong files, unread files, duplicate calls and low-confidence guesses, and graded credit for abstaining | The model became too timid (below) |
+| Nov 28 | Candidates v4-v6, then zero-weight formulas | F2 instead of F1, recall at 10 files, line precision, a turn-speed factor | Tuned on the test set, so at risk of overfitting it. The speed factor turned out to be a measurement artefact |
+| Nov 28 | `stage3_simple` | `(F2_file + F1_line + GT_read)/3`, 0 unless a read, submitted line hits, and 1/3 for abstaining after a real search | Too sparse: most episodes of a weak model score exactly 0 |
+| Nov 30 | `stage3_dense` (used for the K2 run) | `stage3_simple` plus half credit for reading answer code even when the submission misses | Kept for the K2 run |
 
 **The calibrated reward made the model timid.** Stage 2b of the Gemma work trained with a softened version of the
 26-setting reward: smaller penalties for wrong and unread files, a weaker confidence term, and a small cost instead of
@@ -814,24 +811,24 @@ named 1.63 files per answer against 2.41. Abstention alone accounted for about 5
 penalties had made "submit nothing" or "submit one safe file" the best bet. The validation checks during training show
 how fast it happened: within 10 steps the model went from abstaining on 16% of answerable questions to 42%.
 
-![Gemma Stage 2b validation, every 10 steps: abstention on answerable questions jumps from 16% at step 0 to 42% at step 10 and is still 36% at step 80; file F1 drops from 0.33 to 0.24 and ends at 0.31.](figures/stage2b_timidity.png)
+![Gemma Stage 2b validation, every 10 steps: abstention on answerable questions jumps from 16% at step 0 to 42% at step 10 and is still 36% at step 80. File F1 drops from 0.33 to 0.24 and ends at 0.31.](figures/stage2b_timidity.png)
 
 **An offline reward auditor.** Instead of spending GPU time on each idea, the next rewards were tested on saved
 transcripts: all 2,530 test episodes of six models (three commercial models, untrained Gemma and two trained
 Gemma checkpoints) plus 64 unanswerable questions. Rescoring them takes seconds on a CPU. A candidate reward had
 to pass four checks:
 
-1. **Ranking.** It should rank stronger searchers higher: the three commercial models above the trained 4B models,
-   and those above the untrained one, overall and within every repository, answer size, difficulty tier, question
-   style and major language (26 slices).
-2. **Learning signal.** Within each group of rollouts for one question, the reward should correlate with file F1
-   and recall, and an abstention should almost never outscore a real partial find ("abstention flips").
-3. **Predicted optimum.** The closed-form optimum of KL-regularised RL, reweighting the saved rollouts by
-   `exp(reward / β)`, predicts what training would converge to. For the 26-setting reward it predicted 12.5%
-   answerable abstentions and 1.53 files per answer; the real Stage 2b model had 13.0% and 1.63.
-4. **Pairwise rules on real episodes.** Submitting the answer beats reading it and abstaining; finding both answer
-   files plus one extra beats finding one of two; reading the answer and missing beats not reading it; abstaining on
-   an unanswerable question beats guessing.
+1. **Ranking.** It should rank stronger searchers higher: the three commercial models above the trained 4B models, and
+   those above the untrained one, overall and within every repository, answer size, difficulty tier, question style and
+   major language (26 slices).
+2. **Learning signal.** Within each group of rollouts for one question, the reward should correlate with file F1 and
+   recall, and an abstention should almost never outscore a real partial find ("abstention flips").
+3. **Predicted optimum.** The closed-form optimum of KL-regularised RL, reweighting the saved rollouts by `exp(reward /
+   β)`, predicts what training would converge to. For the 26-setting reward it predicted 12.5% answerable abstentions
+   and 1.53 files per answer, and the real Stage 2b model had 13.0% and 1.63.
+4. **Pairwise rules on real episodes.** Submitting the answer beats reading it and abstaining. Finding both answer files
+   plus one extra beats finding one of two. Reading the answer and missing beats not reading it. Abstaining on an
+   unanswerable question beats guessing.
 
 The 26-setting reward failed the first check badly. With its first settings it scored `gpt-6.2-sol`, the strongest
 searcher, lowest of all six models (−0.245, below untrained Gemma at −0.183), because the wrong-file penalty made up
@@ -840,9 +837,8 @@ behind the Gemma full fine-tune. Rescoring the same transcripts with the final r
 
 ![Mean reward of six models under three rewards. First 26-setting version: gpt-6.2-sol last at -0.245 and gpt-6-luna first. Softened version: gpt-6.2-sol fourth at 0.105, behind the Gemma full fine-tune. Final stage3_simple: gpt-6.2-sol 0.499, gpt-6.1-terra 0.478, gpt-6-luna 0.430, Gemma full fine-tune 0.241, Stage 2b 0.180, untrained Gemma 0.153.](figures/reward_ranking.png)
 
-The 26-setting scores were recomputed with the auditor as it was before the cleanup
-(`git show 15da4ba^:scripts/optimize_reward_offline.py` in the private development history); it fills in a confidence for models that did not state
-one. The commercial models here ran with 5 turns, the Gemma models with 15.
+The 26-setting scores were recomputed with an earlier version of the auditor, which fills in a confidence for models
+that did not state one. The commercial models here ran with 5 turns, the Gemma models with 15.
 
 **From F1 to the final form.** F1 punishes one extra file as much as one missing file, so on a two-file question,
 finding one file scores higher than finding both plus three neighbours. F2 weights recall more and still punishes
@@ -898,5 +894,5 @@ positive reward, the share with zero line F1 fell from 23.8% at step 0 to 22.6% 
   reference score changes, 7 of which change tier ([RESULTS.md](RESULTS.md#reproducing)).
 - **Training and evaluation:** see the README's [appendix](../README.md#appendix-rebuild-it).
 
-The breakdowns in §8.3 to §8.5 and §8.7 are read directly from the `by_language`, `by_query_style`, `by_harness`
-and `overall` fields of the same result files. Every figure is drawn by `scripts/tools/make_figures.py` from the same files.
+The breakdowns in §8.3 to §8.5 and §8.7 are read directly from the `by_language`, `by_query_style`, `by_harness` and
+`overall` fields of the same result files. Every figure is drawn by `scripts/tools/make_figures.py` from the same files.

@@ -12,12 +12,12 @@ is why the dataset includes questions with no answer: to teach the small model t
 confident wrong answer, because the large model may act on it. Out of the box, a small model is bad at this job: it
 wanders off and often runs out of turns before it answers.
 
-I trained a 3.7-billion-parameter model to do this job better, using questions built from real pull requests. On 2,530
-questions from 6 repositories it never saw during training, its average score rose from **0.34 to 0.41** (on a 0-to-1
-scale where higher is better), and it stopped and reported back **96%** of the time instead of 82%. It named at least
-one right file on 72% of the questions, up from 63%. On general tests of math, knowledge, instruction following and
-coding, I found no measurable change. It is still well short of a commercial model I compared it with, which scored
-0.51 on the same questions.
+MLE-grep trains a 3.7-billion-parameter model to do this job better, using questions built from real pull requests. On
+2,530 questions from 6 repositories it never saw during training, its average score rose from **0.34 to 0.41** (on a
+0-to-1 scale where higher is better), and it stopped and reported back **96%** of the time instead of 82%. It named at
+least one right file on 72% of the questions, up from 63%. On general tests of math, knowledge, instruction following
+and coding, there was no measurable change. It is still well short of a commercial model run on the same questions,
+which scored 0.51.
 
 ![Before and after scores for each of the 6 test repositories. The trained model scores higher in every one, by 0.05 to 0.07.](docs/figures/per_repo_score.png)
 
@@ -30,22 +30,21 @@ and an error analysis.
 
 ## The idea: grade the search against what a real pull request changed
 
-Every merged pull request is a small, checkable fact: someone needed to change a behaviour, and these are the lines
-they changed. I turned 18,295 merged pull requests from 42 open-source ML and LLM-serving repositories into search
-questions. The answer key for each question is the code the pull request changed, as it looked just before the
-change.
+Every merged pull request is a small, checkable fact: someone needed to change a behaviour, and these are the lines they
+changed. The dataset turns 18,295 merged pull requests from 42 open-source ML and LLM-serving repositories into search
+questions. The answer key for each question is the code the pull request changed, as it looked just before the change.
 
-The model gets a question and a read-only copy of the repository. It can search (`grep`), list files (`glob`,
-`ls`) and open them (`read`) for up to 15 **turns** (one turn is one reply from the model, which can make several
-tool calls at once; training used 8 to 12). Then it submits files and line ranges, or **abstains**: says the code isn't there. I graded
-each attempt against the answer key and trained the model to get better grades.
+The model gets a question and a read-only copy of the repository. It can search (`grep`), list files (`glob`, `ls`) and
+open them (`read`) for up to 15 **turns** (one turn is one reply from the model, which can make several tool calls at
+once, and training used 8 to 12). Then it submits files and line ranges, or **abstains**: says the code isn't there.
+Each attempt is graded against the answer key, and training pushes the model toward better grades.
 
 ## One question: the untrained model wanders, the trained one goes to the right file
 
-Here is one real question from the test set, from [LMCache](https://github.com/LMCache/LMCache), a caching library
-for LLM serving. The answer key is the two source files its pull request changed: `ext_server_module.py` and
-`transport/base.py` (its test and doc changes are left out of every answer key). Both runs come from `results/{k2_base,k2_step90}/paired_24x7.json`
-(task `LMCache__LMCache-5803`, `pi` format).
+Here is one real question from the test set, from [LMCache](https://github.com/LMCache/LMCache), a caching library for
+LLM serving. The answer key is the two source files its pull request changed: `ext_server_module.py` and
+`transport/base.py` (its test and doc changes are left out of every answer key). Both runs come from
+`results/{k2_base,k2_step90}/paired_24x7.json` (task `LMCache__LMCache-5803`, `pi` format).
 
 > Trace how server-module plugin calls are dispatched for a specific client. Find where execution can preserve
 > ordering with that client's store and retrieve operations.
@@ -54,11 +53,11 @@ for LLM serving. The answer key is the two source files its pull request changed
 
 | Turn | Before training | After training |
 |---|---|---|
-| 1 | lists the root folder; lists every `.py` file | searches for `server-module` |
+| 1 | lists the root folder, then every `.py` file | searches for `server-module` |
 | 2 | searches for `plugin` | opens `ext_server_module.py` ✓ |
-| 3-5 | searches for `dispatch`; opens files in `cache_controller/` and the vLLM integration | reads further into `ext_server_module.py` |
+| 3-5 | searches for `dispatch`, opens files in `cache_controller/` and the vLLM integration | reads further into `ext_server_module.py` |
 | 6-14 | opens lookup clients, `manager.py`, `plugin/`, more of `cache_controller/` | opens `transport/base.py` ✓, then the worker pool, request handler and transport code |
-| 15 | still reading; the turns run out with no answer | submits 4 line ranges in 3 files |
+| 15 | still reading, and the turns run out with no answer | submits 4 line ranges in 3 files |
 | Score | 0 | 0.47 |
 
 The untrained model took the general word "plugin" and followed it into the wrong part of the code. The trained
@@ -69,10 +68,10 @@ read. Its line ranges only partly matched the changed lines (line F1 0.22, defin
 are related code the pull request didn't change, which the grader counts as neither right nor wrong. That is why
 it scored 0.47 rather than 1.
 
-I picked this question because the difference is large, not because it's typical. The same question was also run
-in 6 other agent formats and once more in the full test. The trained model answered all 8 times and scored 0.25 to
-0.59. The untrained model scored 0 in 5 of those 8 runs, though in one format (`opencode`) it beat the trained
-model, 0.52 to 0.41.
+This question was picked because the difference is large, not because it's typical. The same question was also run in 6
+other agent formats and once more in the full test. The trained model answered all 8 times and scored 0.25 to 0.59. The
+untrained model scored 0 in 5 of those 8 runs, though in one format (`opencode`) it beat the trained model, 0.52 to
+0.41.
 
 ## How it works: a practice exam with an answer key
 
@@ -82,32 +81,32 @@ about the details yet. Here is each piece, using the LMCache question.
 
 ![The training loop. A merged pull request from one of 36 training repositories becomes a question whose answer key is the code the PR changed. The model searches a read-only checkout with grep, glob, ls and read for 8 to 12 turns, then answers with files and lines or says not found. Each answer is graded against the key, 8 tries per question, and the small LoRA add-on learns from the better tries before the next search.](docs/figures/how_it_works.svg)
 
-**The questions.** For each pull request, a language model wrote questions in several styles: a bug report, a
-feature plan, a hand-off note from another agent, a terse IDE-style query. The LMCache question above is the
-hand-off style. The 6 test repositories (LMCache, NIXL, tokenizers, scikit-learn, SGLang and AIBrix)
-were kept out of training entirely. I also had a stronger model try about half of the training questions, and I
-dropped or repaired the ones whose answer key looked wrong.
+**The questions.** For each pull request, a language model wrote questions in several styles: a bug report, a feature
+plan, a hand-off note from another agent, a terse IDE-style query. The LMCache question above is the hand-off style. The
+6 test repositories (LMCache, NIXL, tokenizers, scikit-learn, SGLang and AIBrix) were kept out of training entirely. A
+stronger model also tried about half of the training questions, and the ones whose answer key looked wrong were dropped
+or repaired.
 
 **The sandbox.** Each attempt runs against a fresh checkout of the repository at the commit before the pull
 request, so the answer can't leak from the future. The tools are read-only. Real coding agents name and describe
 their tools differently, so training rotates through 7 **formats**: the tool names and instructions of common
 coding agents. The LMCache run above used the `pi` format.
 
-**The grade.** The score averages three parts: did the model name the right files (finding all of them counts
-more than avoiding extras), did its line ranges cover the changed lines, and how much of the changed code it read
-(half credit for reading it, full credit for reading it and naming it). Lines it never opened don't count. When
-an answer misses completely, it still gets a little credit for having read the right file. Related files the pull request didn't change count as neither right nor wrong. On questions where the
-code doesn't exist, a "not found" after a real search scores 1/3. The before-training LMCache run scored 0 because
-it never submitted.
+**The grade.** The score averages three parts: did the model name the right files (finding all of them counts more than
+avoiding extras), did its line ranges cover the changed lines, and how much of the changed code it read (half credit for
+reading it, full credit for reading it and naming it). Lines it never opened don't count. When an answer misses
+completely, it still gets a little credit for having read the right file. Related files the pull request didn't change
+count as neither right nor wrong. On questions where the code doesn't exist, a "not found" after a real search scores
+1/3. The before-training LMCache run scored 0 because it never submitted.
 
-**The studying.** This is reinforcement learning: the model tries each question 8 times, and the training nudges
-it toward the attempts that scored better than its other attempts at the same question. I didn't change the whole model, only a small
-add-on (a LoRA adapter) trained on top of it. The questions get harder over time. For the first 25 training steps the
-answerable questions are all easy, then medium ones are mixed in, then hard ones. One question in ten has no answer, so the
-model also practises saying "not found".
+**The studying.** This is reinforcement learning: the model tries each question 8 times, and the training nudges it
+toward the attempts that scored better than its other attempts at the same question. Training doesn't change the whole
+model, only a small add-on (a LoRA adapter) trained on top of it. The questions get harder over time. For the first 25
+training steps the answerable questions are all easy, then medium ones are mixed in, then hard ones. One question in ten
+has no answer, so the model also practises saying "not found".
 
-The model is [`IFM/K2-Horizon-3.7B`](https://huggingface.co/IFM/K2-Horizon-3.7B). I trained it for 90 steps on one
-96 GB GPU, at 16 questions per step.
+The model is [`IFM/K2-Horizon-3.7B`](https://huggingface.co/IFM/K2-Horizon-3.7B). It was trained for 90 steps on one 96
+GB GPU, at 16 questions per step.
 
 ## It searches better, and its general skills hold
 
@@ -123,7 +122,7 @@ On all 2,530 test questions, in the `pi` format with 15 turns:
 
 *F1 is a 0-to-1 balance between naming only right files (or lines) and finding all of them.*
 
-I compared the two models question by question. Even at the low end of my 95% error margin, the score gain is
+The two models were compared question by question. Even at the low end of the 95% error margin, the score gain is
 +0.053. All 6 repositories improve, from +0.05 (LMCache) to +0.07 (SGLang), as the chart at the top shows.
 
 ### It finishes its search
@@ -143,21 +142,21 @@ but misleads no one. Naming only wrong files is the costly case, because the lar
 2,530 test questions with 15 turns, training moved these from 63% / 18% / 19% (right / wrong / back to search) to
 72% / 21% / 8%.
 
-I think much of the gain comes from this: the trained model stops searching and reports. With only 5 turns, the
-share of finished searches nearly doubles and the score rises from 0.14 to 0.25. The cost is more false
-"not found" answers: up from 1% to 4% of test questions with 15 turns, and from 2% to 11% with 5 turns.
+Much of the gain likely comes from this: the trained model stops searching and reports. With only 5 turns, the share of
+finished searches nearly doubles and the score rises from 0.14 to 0.25. The cost is more false "not found" answers: up
+from 1% to 4% of test questions with 15 turns, and from 2% to 11% with 5 turns.
 
 ### It improved early, then leveled off
 
 ![Two panels over training steps 0-120. Top: training reward per step, which rises within each curriculum phase and drops when harder questions are added. Bottom: validation score on 98 fixed questions, 0.162 before training, 0.256 at step 10, about 0.30 from step 50 on, and 0.311 at step 90, the released step.](docs/figures/training_curve.png)
 
-On a fixed set of 98 validation questions, the score went from 0.16 to 0.26 in the first 10 training steps and
-reached about 0.30 by step 50. After that it stayed flat: step 90, the one I released, scored 0.31, within noise of
-steps 80, 110 and 120. Part of the first jump may be a measurement change, since the step-0 run used a
-lower-precision cache. The training episodes show the same early change as the test: the share that ended
-without any answer fell from 29% in the first 5 steps to 2% over steps 41-59.
+On a fixed set of 98 validation questions, the score went from 0.16 to 0.26 in the first 10 training steps and reached
+about 0.30 by step 50. After that it stayed flat: step 90, the released one, scored 0.31, within noise of steps 80, 110
+and 120. Part of the first jump may be a measurement change, since the step-0 run used a lower-precision cache. The
+training episodes show the same early change as the test: the share that ended without any answer fell from 29% in the
+first 5 steps to 2% over steps 41-59.
 
-### It kept its general skills, as far as I measured
+### It kept its general skills, as far as measured
 
 ![Accuracy on four general tests before and after training. Changes range from -1.8 to +2.5 points, and none is statistically significant.](docs/figures/capability.png)
 
@@ -178,43 +177,43 @@ None of these changes is statistically significant: overall the change is +0.3 p
 −1.1 to +1.8. So the result is "no measurable change", not proof that nothing changed. The HumanEval drop of 1.8
 points is within noise for 164 questions.
 
-## How I got here: a model switch, a broken run and five rewards
+## How the project got here: a model switch, a broken run and five rewards
 
-**I started with a different model.** For the first four days I trained Google's
-[`gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it), which I picked after a small shootout of models up
-to 5B parameters. I tried plain RL, distillation from a stronger model followed by RL, and the final recipe. The best
-Gemma model reached file F1 0.41. The final recipe, run from untrained Gemma, barely moved its score: about 79% of its
-attempts scored exactly zero, so there was almost nothing to learn from. Untrained Gemma rarely even opened the code
-that answered the question (14% of answer spans, against 34% for untrained K2). I switched to K2-Horizon-3.7B. Before
-any training it already beat every Gemma model I had trained:
+**The project started with a different model.** The first four days went to Google's
+[`gemma-4-E4B-it`](https://huggingface.co/google/gemma-4-E4B-it), picked after a small shootout of models up to 5B
+parameters. The recipes tried were plain RL, distillation from a stronger model followed by RL, and the final recipe.
+The best Gemma model reached file F1 0.41. The final recipe, run from untrained Gemma, barely moved its score: about 79%
+of its attempts scored exactly zero, so there was almost nothing to learn from. Untrained Gemma rarely even opened the
+code that answered the question (14% of answer spans, against 34% for untrained K2). The project switched to
+K2-Horizon-3.7B. Before any training it already beat every trained Gemma model:
 
 ![Average reward on the 2,530 test questions, all scored with the training reward: Gemma untrained 0.187, Gemma distilled + RL 0.225, Gemma RL full fine-tune 0.267, K2 untrained 0.343, K2 trained 0.407.](docs/figures/model_switch.png)
 
-**The K2 run broke around step 15.** To go faster I had turned off the KL penalty and raised the learning rate, and
+**The K2 run broke around step 15.** To go faster, the run had the KL penalty turned off and a higher learning rate, and
 the sampler used an 8-bit (fp8) cache. Around step 15 the model started writing gibberish in its reasoning, then
 invented tool names, and by steps 22-26 a fifth to a third of its attempts never answered. Part of the problem was
-numerical: the program that samples answers and the program that trains compute slightly different probabilities for
-the same words, and the 8-bit cache made that gap bigger. I went back to step 10 and changed four things at once: a
-16-bit cache, a correction for the remaining gap, the KL penalty back on, and a lower learning rate with
-full-precision optimizer state. The run was stable after that, but since everything changed together I can't say which
-fix mattered most. Two later breaks had other causes (sampling too randomly, and a cap that cut long reasoning off
-mid-thought); the [report](docs/REPORT.md#113-the-k2-run-broke-after-step-10-and-how-it-was-repaired) has all three.
+numerical: the program that samples answers and the program that trains compute slightly different probabilities for the
+same words, and the 8-bit cache made that gap bigger. The run went back to step 10 with four changes at once: a 16-bit
+cache, a correction for the remaining gap, the KL penalty back on, and a lower learning rate with full-precision
+optimizer state. The run was stable after that, but since everything changed together, it is unknown which fix mattered
+most. Two later breaks had other causes (sampling too randomly, and a cap that cut long reasoning off mid-thought). The
+[report](docs/REPORT.md#113-the-k2-run-broke-after-step-10-and-how-it-was-repaired) has all three.
 
-![Four panels over training steps 1-28. On the first try, reward and file F1 fall after step 15, up to a third of episodes never submit, and calls to tools that don't exist climb to 37 per 128 episodes; the restart from step 10 stays steady.](docs/figures/k2_collapse.png)
+![Four panels over training steps 1-28. On the first try, reward and file F1 fall after step 15, up to a third of episodes never submit, and calls to tools that don't exist climb to 37 per 128 episodes, while the restart from step 10 stays steady.](docs/figures/k2_collapse.png)
 
-**The reward took five tries.** My second reward stacked penalties and bonuses: for confidence, wrong files, unread
+**The reward took five tries.** The second reward stacked penalties and bonuses: for confidence, wrong files, unread
 files, duplicate calls. The model learned that saying "not found", or naming one safe file, was the best bet. It
-abstained on 13% of questions that had an answer, 78 times after reading the answer. So I built a checker that
-rescores saved transcripts of six models, three of them strong commercial ones, under any proposed reward, in seconds.
-A reward passed only if it ranked the stronger searchers higher, by repository and question type and on three separate
+abstained on 13% of questions that had an answer, 78 times after reading the answer. So a checker was built that
+rescores saved transcripts of six models, three of them strong commercial ones, under any proposed reward, in seconds. A
+reward passed only if it ranked the stronger searchers higher, by repository and question type and on three separate
 data splits, kept abstention from beating a real partial find, and passed a list of hand-built cases (finding both
-answer files beats finding one; abstaining on an unanswerable question beats guessing). Its first settings ranked the
-best commercial model below untrained Gemma. The rules that survived are simple: the mean of three scores, plus hard
+answer files beats finding one, and abstaining on an unanswerable question beats guessing). Its first settings ranked
+the best commercial model below untrained Gemma. The rules that survived are simple: the mean of three scores, plus hard
 rules in the sandbox (read before you submit, at most 6 files). The last change gave partial credit for reading the
 right code, so a weak model gets something to learn from. The [report](docs/REPORT.md#114-how-the-reward-changed) has
-the details, and [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md) logs every reward I tried.
+the details, and [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md) logs every reward tried.
 
-![Mean reward of six models under three rewards. The first calibrated settings put gpt-6.2-sol, the strongest searcher, last; the softened version put it fourth; the final reward ranks all six from strongest to weakest.](docs/figures/reward_ranking.png)
+![Mean reward of six models under three rewards. The first calibrated settings put gpt-6.2-sol, the strongest searcher, last, the softened version put it fourth, and the final reward ranks all six from strongest to weakest.](docs/figures/reward_ranking.png)
 
 *The same saved test transcripts scored three ways: the commercial models with 5 turns, the Gemma models with 15.
 The final panel uses the strict `stage3_simple` reward, so its numbers sit below the `stage3_dense` scores on the
@@ -223,44 +222,45 @@ rest of this page (for example `gpt-6-luna` 0.51 with 15 turns).*
 ## What it still gets wrong
 
 - **It is well behind a commercial model.** On the same 2,530 questions with 15 turns, `gpt-6-luna` scored 0.51 against
-  this model's 0.41. That number comes from an earlier run of mine and is not in the published results.
-- **Lines are hard.** Line F1 is 0.24: even when it finds the right file, its line ranges match the changed
-  lines poorly.
-- **It still names wrong files with confidence.** In 20.6% of test questions it confidently named only files that
-  earned no credit, slightly more than before training (18.5%). In a hand-off this is the expensive failure: the
-  large model has to notice and search again. In 3.9% it ran out of turns, and in 11.3% at least one of its tool
-  calls was malformed.
-- **One agent format got worse.** On a 24-question sample run in each of the 7 formats, six improve but the
-  `hermes` format drops from 0.42 to 0.37. The sample is small, and I haven't found the cause.
-- **It says "not found" too rarely when it should.** It abstains on 44% of questions with no answer and guesses on
-  the rest, so a large model relying on it would be sent to code that doesn't do what it asked. The best commercial
-  models I tried abstain on about 80%.
-- **I haven't measured the savings.** Everything here measures the search itself. I haven't run it inside an agent
-  with a large model, so I have no numbers yet for tokens, money or time saved, or for how often the large model
-  would have to redo the search.
-- **This is one training run, and not a clean one.** The 90 steps ran in 5 resumed segments, and I changed settings
-  between them (learning rate, KL penalty, loss, sampling, memory). The committed config is the recipe, not a replay of that run. See
-  [Training history](docs/RESULTS.md#training-history).
-- **More training did not help, and part of the training record is rebuilt.** Training on to step 120, including a
-  rerun with a stronger KL penalty, did not beat step 90, and malformed tool calls went up: 0.22 per episode over
-  steps 101-120, against 0.10-0.15 in 5- to 10-step averages before step 90. The per-step numbers for steps 1-70 come from tables a monitoring
-  session printed during the run, not from saved log files. The [report](docs/REPORT.md#6-training) says how I
-  checked them.
-- **The evaluation setup changed mid-run.** The trained model's full test finished on different server settings
-  after the first ones ran out of memory, and none of the numbers above has been rerun with the published
+  this model's 0.41. That number comes from an earlier run and is not in the published results.
+- **Lines are hard.** Line F1 is 0.24: even when it finds the right file, its line ranges match the changed lines
+  poorly.
+- **It still names wrong files with confidence.** In 20.6% of test questions it confidently named only files that earned
+  no credit, slightly more than before training (18.5%). In a hand-off this is the expensive failure: the large model
+  has to notice and search again. In 3.9% it ran out of turns, and in 11.3% at least one of its tool calls was
+  malformed.
+- **One agent format got worse.** On a 24-question sample run in each of the 7 formats, six improve but the `hermes`
+  format drops from 0.42 to 0.37. The sample is small, and the cause is unknown.
+- **It says "not found" too rarely when it should.** It abstains on 44% of questions with no answer and guesses on the
+  rest, so a large model relying on it would be sent to code that doesn't do what it asked. The best commercial models
+  tested abstain on about 80%.
+- **The savings are not measured.** Everything here measures the search itself. It has not been run inside an agent with
+  a large model, so there are no numbers yet for tokens, money or time saved, or for how often the large model would
+  have to redo the search.
+- **This is one training run, and not a clean one.** The 90 steps ran in 5 resumed segments, and settings changed
+  between them (learning rate, KL penalty, loss, sampling, memory). The committed config is the recipe, not a replay of
+  that run. See [Training history](docs/RESULTS.md#training-history).
+- **More training did not help, and part of the training record is rebuilt.** Training on to step 120, including a rerun
+  with a stronger KL penalty, did not beat step 90, and malformed tool calls went up: 0.22 per episode over steps
+  101-120, against 0.10-0.15 in 5- to 10-step averages before step 90. The per-step numbers for steps 1-70 come from
+  tables printed during the run, not from saved log files. The [report](docs/REPORT.md#6-training) says how they were
+  checked.
+- **The evaluation setup changed mid-run.** The trained model's full test finished on different server settings after
+  the first ones ran out of memory, and none of the numbers above has been rerun with the published
   `scripts/evaluate.py`. Expect a rerun to give somewhat different numbers.
 
 ## Try it yourself
 
 - **Dataset:** [`nyamkhuu/MLE-grep`](https://huggingface.co/datasets/nyamkhuu/MLE-grep), the 18,295 questions with
   answer keys (Apache-2.0).
-- **Model:** [`nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64`](https://huggingface.co/nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64),
-  the step-90 adapter (271 MB). Its model card shows how to load it with PEFT or merge it for SGLang.
+- **Model:**
+  [`nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64`](https://huggingface.co/nyamkhuu/K2-Horizon-3.7B-MLE-grep-lora64), the
+  step-90 adapter (271 MB). Its model card shows how to load it with PEFT or merge it for SGLang.
 - **Technical report:** [docs/REPORT.md](docs/REPORT.md), with the method, every result and the limits.
 - **Generated result tables and training history:** [docs/RESULTS.md](docs/RESULTS.md).
-- **Every reward I tried, and why each was replaced:** [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md).
-- **Check my numbers** without a GPU. This downloads the published evaluation outputs and rebuilds every results
-  table above, with the error margins:
+- **Every reward tried, and why each was replaced:** [docs/REWARD_EXPERIMENTS.md](docs/REWARD_EXPERIMENTS.md).
+- **Check the numbers** without a GPU. This downloads the published evaluation outputs and rebuilds every results table
+  above, with the error margins:
 
 ```bash
 uv sync --extra eval --extra dev
@@ -324,7 +324,7 @@ every script expects them, so you can start anywhere.
 | `clone_repos.py` | Bare clones of the repositories in `configs/data/repos.yaml` into `data/repos/` | ~12 GB disk |
 | `build_dataset.py` | Rebuild the dataset from GitHub: PRs, ground-truth spans, query paraphrases, splits | `gh` CLI, LLM |
 | `rollouts.py` | Roll out a teacher model on the training tasks, then a reference model | LLM |
-| `denoise.py` | Audit ground-truth labels against the teacher's rollouts; drop or repair noisy tasks | LLM |
+| `denoise.py` | Audit ground-truth labels against the teacher's rollouts, then drop or repair noisy tasks | LLM |
 | `difficulty_tiers.py` | Easy / medium / hard tier per task from the reference model's score | |
 | `build_rl_dataset.py` | Training and validation Parquet for veRL, with unanswerable tasks mixed in | |
 | `train.py` | RL training | GPU |
@@ -355,7 +355,7 @@ uv run scripts/download.py                  # dataset + the frozen LLM outputs
 uv run scripts/clone_repos.py
 source .venv-gpu/bin/activate
 python scripts/train.py smoke               # one short step to check the setup
-python scripts/train.py train               # 90 steps; resumes automatically
+python scripts/train.py train               # 90 steps, resumes automatically
 python scripts/merge_lora.py --output-dir models/step90 \
     --steps checkpoints/k2-horizon-3p7b-lora64-stage3/global_step_90
 python scripts/evaluate.py IFM/K2-Horizon-3.7B k2_base
@@ -377,8 +377,8 @@ The figures in this page and in the report are drawn from the published results 
 uv run --with matplotlib --with pyarrow scripts/tools/make_figures.py
 ```
 
-The two training-curve figures need the run's own metrics in `data/runs/stage3_k2_horizon`, which are not
-published, so they are skipped without them.
+The two training-curve figures are drawn from the run's own training logs, which are not published, so the script skips
+them.
 
 ### Data layout
 
@@ -401,13 +401,14 @@ published, so they are skipped without them.
 
 - **Your own repositories.** Add them to `configs/data/repos.yaml` and run the scripts from `clone_repos.py` to
   `build_rl_dataset.py`. `test_repos` in the same file lists the repositories held out for testing.
-- **Another model.** Copy `configs/train/k2_horizon_3p7b_lora64.yaml` and change the model path, LoRA target
-  modules, chat template and the `mle_grep` parser names. Any model SGLang has tool-call and reasoning parsers for
-  works. Run it with `python scripts/train.py train --config <copy name>`. The config header lists the hardware settings
-  to scale down for smaller GPUs.
-- **Another curriculum.** Edit `trainer.v1.sampler.sampler_kwargs.curriculum` in the config: `tiers` sets the
-  difficulty thresholds (read by `difficulty_tiers.py`), `phases` the tier mix per step range (read by the trainer).
-- **Another reward.** `src/mle_grep_env/reward.py` has the presets; set `mle_grep.reward_preset` in the config.
+- **Another model.** Copy `configs/train/k2_horizon_3p7b_lora64.yaml` and change the model path, LoRA target modules,
+  chat template and the `mle_grep` parser names. Any model SGLang has tool-call and reasoning parsers for works. Run it
+  with `python scripts/train.py train --config <copy name>`. The config header lists the hardware settings to scale down
+  for smaller GPUs.
+- **Another curriculum.** Edit `trainer.v1.sampler.sampler_kwargs.curriculum` in the config: `tiers` sets the difficulty
+  thresholds (read by `difficulty_tiers.py`), `phases` the tier mix per step range (read by the trainer).
+- **Another reward.** `src/mle_grep_env/reward.py` has the presets. Set `mle_grep.reward_preset` in the config to pick
+  one.
 
 ### Tests
 

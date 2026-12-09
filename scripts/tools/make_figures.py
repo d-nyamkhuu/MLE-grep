@@ -226,8 +226,8 @@ def capability() -> None:
     order = ["humaneval", "ifeval", "mmlu", "gsm8k"]
     rows = [(names[s], b[s], a[s]) for s in order] + [("All 1,164 prompts", b["all"], a["all"])]
     fig, ax, top = frame("General skills show no measurable change",
-                         "Before (gray) and after training (blue; orange where lower). None is statistically significant.",
-                         "results/k2_{base,step90}/capability.json; exact McNemar tests in scripts/report.py",
+                         "Before (gray) and after training (blue, or orange where lower). None is statistically significant.",
+                         "results/k2_{base,step90}/capability.json, exact McNemar tests in scripts/report.py",
                          size=(9, 4.6))
     for y, (_, bv, av) in enumerate(rows):
         ax.plot([bv, av], [y, y], color=LIGHT, lw=3, zorder=1)
@@ -301,12 +301,12 @@ def per_language() -> None:
 
 
 def per_style() -> None:
-    breakdown("by_query_style", "per_style.png", "All six question styles improve; hand-offs gain most",
+    breakdown("by_query_style", "per_style.png", "All six question styles improve, and hand-offs gain most",
               lambda k: k.removeprefix("query_"))
 
 
 def per_harness() -> None:
-    breakdown("by_harness", "per_harness.png", "Six of seven agent formats improve; hermes gets worse",
+    breakdown("by_harness", "per_harness.png", "Six of seven agent formats improve, but hermes gets worse",
               lambda k: k, min_n=1, suite="paired_24x7")
 
 
@@ -413,7 +413,7 @@ def frontier() -> None:
     fig, ax, top = frame("Training closes about 40% of the gap to a commercial model",
                          "Average reward on all 2,530 test questions, pi format, 15 turns. gpt-6-luna's number comes\n"
                          "from an earlier, unpublished run.",
-                         "results/*/pi_full_test_t15.json; gpt-6-luna from an earlier, unpublished run (docs/RESULTS.md)",
+                         "results/*/pi_full_test_t15.json, gpt-6-luna from an earlier, unpublished run (docs/RESULTS.md)",
                          size=(9, 3.4))
     for y, (label, v, color) in enumerate(rows):
         ax.barh(y, v, color=color, height=0.6)
@@ -439,7 +439,7 @@ def metrics_overview() -> None:
 
 
 def finish_by_turn() -> None:
-    fig, ax, top = frame("Both models answer late; the trained one rarely stalls",
+    fig, ax, top = frame("Both models answer late, but the trained one rarely stalls",
                          "Share of the 2,530 test episodes that have submitted (or abstained) by each turn.",
                          "results/k2_{base,step90}/pi_full_test_t15.json (info.turns_used, reward.did_submit)",
                          size=(9, 4.8))
@@ -595,7 +595,7 @@ def training_curve() -> None:
         elif s == 0:
             low.annotate(f"{v:.3f}", (s, v), xytext=(9, -1), textcoords="offset points", ha="left", va="center",
                          fontsize=10.5, color=TEXT)
-            low.annotate("step 0 is the base model; its validation used an fp8 KV cache, later ones bf16", (s, v),
+            low.annotate("step 0 is the base model. Its validation used an fp8 KV cache, later ones bf16", (s, v),
                          xytext=(48, -1), textcoords="offset points", ha="left", va="center", fontsize=10,
                          color=MUTED)
     gone = [(p["step"], p["ans_mean4"]) for p in run["val"] if p["branch"] != "main_lineage"]
@@ -626,7 +626,7 @@ def training_behavior() -> None:
               ("no_submit_rate", "Episodes that never submitted (%)", 100.0, (0.0, 40.0))]
     fig, axes, top = frame(
         "In training, episodes with no answer fell from 29% (steps 1-5) to 2% (41-59)",
-        "Per-step training rollouts, 128 episodes each, 5-step average; shading marks the curriculum phases.\n"
+        "Per-step training rollouts, 128 episodes each, 5-step average. Shading marks the curriculum phases.\n"
         "F1 held as the tasks got harder. Malformed calls and no-submit rates are missing for steps 60-70,\n"
         "all four for the rerun's 91-100.",
         "data/runs/stage3_k2_horizon (train_trajectory_1_120_clean.jsonl, behavior_summary.jsonl)",
@@ -658,7 +658,7 @@ def k2_collapse() -> None:
         print("skip k2_collapse.png (no train_collapse_steps1_28.jsonl)")
         return
     main = run["train"]
-    fig, axes, top = frame("The first K2 run fell apart after step 15; the restart from step 10 did not",
+    fig, axes, top = frame("The first K2 run fell apart after step 15, but the restart from step 10 did not",
                            "Per-step training episodes (128 each). Orange: fp8 KV cache, no KL loss, learning rate 5e-5.\n"
                            "Blue: restarted from step 10 with a bf16 cache, the mismatch correction, KL loss 0.01 and\n"
                            "learning rate 2.5e-5. Both still on easy tasks.",
@@ -714,7 +714,7 @@ def k2_temperature() -> None:
                                                 if hot[s].get("rollout_ppl")]
     cool = [(40, main[40]["rollout_ppl"])] + [(s, main[s]["rollout_ppl"]) for s in range(41, 71)
                                                if main[s].get("rollout_ppl")]
-    fig, ax, top = frame("At temperature 1.0 the samples drifted into junk; at 0.7 they stayed steady",
+    fig, ax, top = frame("At temperature 1.0 the samples drifted into junk, but at 0.7 they stayed steady",
                          "Perplexity of the model's own training samples (log scale), on the steps where it was logged. "
                          "Labels:\nshare of rollouts with word salad. Both branches start from step 40.",
                          "data/runs/stage3_k2_horizon/{train_trajectory_1_120_clean,train_entropy_spike_T1_steps41_59}"
@@ -785,7 +785,7 @@ AUDIT_MODELS = [("gpt-6.2-sol", "gpt-6.2-sol_pi_full_test"), ("gpt-6.1-terra", "
                 ("Gemma, distilled + RL (LoRA, step 80)", "gemma4_lora64_step80_pi_full_test_t15"),
                 ("Gemma-4-E4B, untrained", "base_gemma4_e4b_pi_full_test_t15")]
 # The two 26-setting rewards no longer exist in src/. These means come from the offline auditor as it was before
-# the cleanup (`git show 15da4ba^:scripts/optimize_reward_offline.py`, candidates "Old_Stage2b_Init" and
+# the cleanup (the unpublished scripts/optimize_reward_offline.py, candidates "Old_Stage2b_Init" and
 # "Stage2b_FIX_B", score_episode(..., impute_missing_conf=True)) on the same six files as AUDIT_MODELS.
 OLD_REWARDS = {"First calibrated reward (26 settings)": [-0.245, -0.192, 0.089, -0.121, -0.131, -0.183],
                "Softened (trained Gemma Stage 2b)": [0.105, 0.164, 0.292, 0.129, 0.061, 0.024]}
@@ -807,9 +807,9 @@ def reward_ranking() -> None:
     panels = [*OLD_REWARDS.items(), ("Final (stage3_simple)", final)]
     fig, axes, top = frame("The calibrated reward ranked the best searcher near the bottom",
                            "Mean reward of six models on the same 2,530 test questions, rescored offline under three "
-                           "rewards.\nModels run from the strongest searcher (top) to the weakest; the number after "
+                           "rewards.\nModels run from the strongest searcher (top) to the weakest. The number after "
                            "each bar is its rank.",
-                           "data/eval/*_pi_full_test*.jsonl; 26-setting rewards from the pre-cleanup auditor (15da4ba^), "
+                           "data/eval/*_pi_full_test*.jsonl, 26-setting rewards from an earlier version of the auditor, "
                            "final from src/mle_grep_env/replay.py",
                            size=(9, 5.6), grid=(1, 3), sharey=True, sharex=True)
     # One x scale for all three panels, so bar lengths compare across rewards; the right part holds the labels.
@@ -882,7 +882,7 @@ def gemma_signal() -> None:
     xs = [r["step"] for r in rows]
     fig, ax, top = frame("In Gemma's last run, about four in five answers scored zero",
                          "Gemma-4-E4B, Stage 3 recipe with the strict reward (stage3_simple), 16 questions x 8 attempts "
-                         "per step.\nDots are single steps; lines are 5-step averages.",
+                         "per step.\nDots are single steps, and lines are 5-step averages.",
                          "data/runs/stage3_gemma4_pilot/behavior_summary.jsonl", size=(9, 4.8))
     series = [([100 * (1 - r["ans_r_pos"]) for r in rows], ORANGE, "Answers that scored exactly 0"),
               ([100 * r["zero_var_groups"] for r in rows], GRAY, "Questions where all 8 attempts scored the same")]
@@ -938,14 +938,14 @@ def reward_example() -> None:
     read = 0.5 * rw["gt_spans_read_submitted_ratio"] + 0.5 * rw["gt_spans_read_ratio"]
     parts = [("File score (F2)", f2, "named 1 of the 2 answer files and no wrong ones"),
              ("Line score (F1)", rw["f1_line"],
-              f"{rw['line_precision']:.0%} of its lines are answer lines; they cover {rw['line_recall']:.0%} "
+              f"{rw['line_precision']:.0%} of its lines are answer lines, and they cover {rw['line_recall']:.0%} "
               "of the answer"),
              ("Read score", read, "read 7 of 8 answer spans, submitted 3:  (3/8 + 7/8) / 2")]
     total = sum(v for _, v, _ in parts) / 3
     assert abs(total - rw["total_reward"]) < 1e-6, (total, rw["total_reward"])
     fig, ax, top = frame(f"One answer, scored: the reward is the mean of three parts ({total:.2f})",
                          "Trained model (step 90) on the LMCache question of the worked example, pi format.",
-                         "results/k2_step90/paired_24x7.json, task LMCache__LMCache-5803; src/mle_grep_env/reward.py",
+                         "results/k2_step90/paired_24x7.json, task LMCache__LMCache-5803, src/mle_grep_env/reward.py",
                          size=(9, 3.9))
     for y, (_, v, why) in enumerate(parts):
         ax.barh(y, 1.0, color="#f3f3f3", height=0.6)
@@ -1018,7 +1018,7 @@ def how_it_works() -> None:
     flow_diagram("how_it_works.svg", (10.8, 3.5), {
         "pr": (x[0], 2.65, "Merged pull request", "from 36 training\nrepositories", "input"),
         "q": (x[1], 2.65, "Question", "answer key: the code\nthe PR changed", "input"),
-        "s": (x[2], 2.65, "Search a sandbox", "grep, glob, ls, read;\n8-12 turns", "step"),
+        "s": (x[2], 2.65, "Search a sandbox", "grep, glob, ls, read,\n8-12 turns", "step"),
         "a": (x[3], 2.65, "Answer", "files and lines,\nor \u201cnot found\u201d", "step"),
         "g": (x[3], 0.75, "Grade", "8 tries per question,\neach against the key", "step"),
         "m": (x[2], 0.75, "Model + LoRA", "the small add-on learns\nfrom the better tries", "model"),
